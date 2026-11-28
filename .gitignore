@@ -1,0 +1,19 @@
+node_modules
+.pgdata
+dist
+.env
+.env.*
+!.env.example
+.test-uploads
+.test-snapshot.json
+# Real data exports - never commit
+backups/
+# Local tooling output
+.playwright-mcp/
+*.log
+.DS_Store
+Thumbs.db
+# Full SQL export including real data (users, password hashes) - kept local only
+server/sql/TaskFlow_MSSQL.sql
+# Real employee list with default password - kept local only
+server/scripts/employees.json

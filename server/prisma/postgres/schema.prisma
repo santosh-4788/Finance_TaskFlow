@@ -1,0 +1,557 @@
+// TaskFlow data model.
+//
+// Key design decisions (see docs/ARCHITECTURE.md):
+//  * Task            = the *definition* (title, assignees, rules). Never worked on directly.
+//  * RecurrenceSeries = the recurrence rule for a recurring Task (1:1).
+//  * TaskInstance    = the unit of work: one per (occurrence x assignee). Has its own status,
+//                      remarks, evidence, timestamps and history. One-time tasks have one instance
+//                      per assignee and no series.
+//  * Human IDs (TSK-000123 / TI-000456) are derived from the autoincrement ids, so they are unique
+//    and immutable without extra columns.
+//  * All timestamps are stored as UTC; calendar dates of occurrences are stored as 'YYYY-MM-DD'
+//    strings in the organisation timezone (Asia/Kolkata by default).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskType {
+  ONE_TIME
+  RECURRING
+}
+
+enum TaskState {
+  DRAFT
+  ACTIVE
+  CANCELLED
+}
+
+enum AssignmentMode {
+  INDEPENDENT // every assignee completes their own copy (default)
+  SHARED // completion by one assignee completes it for all
+}
+
+enum InstanceStatus {
+  ASSIGNED
+  IN_PROGRESS
+  PENDING_REVIEW
+  COMPLETED
+  APPROVED
+  RETURNED
+  REOPENED
+  DISPOSED
+  CANCELLED
+  SKIPPED
+}
+
+enum Frequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum SeriesStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum ReviewDecision {
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum CommentKind {
+  COMMENT
+  CLARIFICATION
+  BLOCKER
+}
+
+enum AttachmentKind {
+  TASK
+  EVIDENCE
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+}
+
+enum NotificationType {
+  ASSIGNED
+  REASSIGNED
+  DUE_SOON
+  DUE_NOW
+  OVERDUE
+  OCCURRENCE_DUE
+  SUBMITTED
+  APPROVED
+  REJECTED
+  RETURNED
+  DISPOSED
+  REOPENED
+  CANCELLED
+  COMMENT
+  BLOCKER
+  UPDATED
+  REMINDER
+}
+
+model Department {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  users     User[]
+  teams     Team[]
+  tasks     Task[]
+}
+
+model Team {
+  id           Int        @id @default(autoincrement())
+  name         String
+  departmentId Int
+  department   Department @relation(fields: [departmentId], references: [id])
+  isActive     Boolean    @default(true)
+  users        User[]
+  tasks        Task[]
+
+  @@unique([departmentId, name])
+}
+
+model Category {
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  isActive Boolean @default(true)
+  tasks    Task[]
+}
+
+model User {
+  id                 Int       @id @default(autoincrement())
+  email              String    @unique // always stored lower-case
+  employeeCode       String?   @unique // HR employee code, also usable as the sign-in username (e.g. 110166)
+  designation        String? // e.g. Zonal Manager
+  name               String
+  passwordHash       String
+  role               Role      @default(EMPLOYEE)
+  isActive           Boolean   @default(true)
+  departmentId       Int?
+  teamId             Int?
+  managerId          Int? // reporting manager
+  canAssign          Boolean   @default(false) // explicit permission for employees
+  canAssignCrossDept Boolean   @default(false) // may assign outside own hierarchy
+  mustChangePassword Boolean   @default(false)
+  failedLogins       Int       @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  department Department? @relation(fields: [departmentId], references: [id])
+  team       Team?       @relation(fields: [teamId], references: [id])
+  manager    User?       @relation("Reporting", fields: [managerId], references: [id])
+  reports    User[]      @relation("Reporting")
+
+  createdTasks   Task[]         @relation("TaskCreator")
+  assignments    TaskAssignee[]
+  instances      TaskInstance[] @relation("InstanceAssignee")
+  sessions       Session[]
+  notifications  Notification[]
+  comments       Comment[]
+  history        StatusHistory[]
+  auditLogs      AuditLog[]
+  ownedProjects  Project[]       @relation("ProjectOwner")
+  projectMembers ProjectMember[]
+
+  @@index([managerId])
+  @@index([departmentId])
+}
+
+model Session {
+  id        String   @id // sha256 of the cookie token - the raw token is never stored
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?
+  ip        String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Task {
+  id               Int            @id @default(autoincrement())
+  title            String
+  description      String         @default("") // sanitised HTML
+  instructions     String         @default("")
+  expectedOutcome  String         @default("")
+  remarks          String         @default("")
+  createdById      Int
+  createdBy        User           @relation("TaskCreator", fields: [createdById], references: [id])
+  departmentId     Int?
+  department       Department?    @relation(fields: [departmentId], references: [id])
+  teamId           Int?
+  team             Team?          @relation(fields: [teamId], references: [id])
+  categoryId       Int?
+  category         Category?      @relation(fields: [categoryId], references: [id])
+  tags             String[]
+  priority         Priority       @default(MEDIUM)
+  type             TaskType       @default(ONE_TIME)
+  state            TaskState      @default(DRAFT)
+  startAt          DateTime? // one-time only
+  dueAt            DateTime? // one-time only
+  estimatedMinutes Int?
+  evidenceRequired Boolean        @default(false)
+  requiresApproval Boolean        @default(true)
+  assignmentMode   AssignmentMode @default(INDEPENDENT)
+  // { atAssignment: boolean, beforeDueMinutes: number[], atDue: boolean, afterOverdueMinutes: number[] }
+  reminders        Json           @default("{}")
+  projectId        Int?
+  project          Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  parentId         Int? // sub-task of another task (same project)
+  // Soft delete: a deleted row stays with isActive = false (hidden everywhere by lib/db.ts).
+  isActive         Boolean        @default(true)
+  deletedAt        DateTime?
+  deletedById      Int?
+  parent           Task?          @relation("Subtasks", fields: [parentId], references: [id], onDelete: SetNull)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  subtasks    Task[]           @relation("Subtasks")
+  blockedBy   TaskDependency[] @relation("DepBlocked")
+  blocking    TaskDependency[] @relation("DepBlocker")
+  assignees   TaskAssignee[]
+  instances   TaskInstance[]
+  series      RecurrenceSeries?
+  attachments Attachment[]
+
+  @@index([createdById, state])
+  @@index([isActive])
+  @@index([departmentId])
+  @@index([projectId])
+  @@index([parentId])
+}
+
+/// A project groups tasks (Projects & Tasks page). Task privacy still applies inside a project:
+/// a member only sees the project's tasks they created or are assigned to (super admin sees all).
+model Project {
+  id          Int           @id @default(autoincrement())
+  name        String
+  icon        String        @default("folder") // key from a fixed icon set (DB may not be UTF-8)
+  color       String        @default("blue")
+  description String        @default("")
+  status      ProjectStatus @default(ACTIVE)
+  ownerId     Int
+  owner       User          @relation("ProjectOwner", fields: [ownerId], references: [id])
+  startDate   String? // YYYY-MM-DD
+  endDate     String?
+  archived    Boolean       @default(false)
+  // Soft delete: a deleted project stays with isActive = false (hidden everywhere by lib/db.ts).
+  isActive    Boolean       @default(true)
+  deletedAt   DateTime?
+  deletedById Int?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  members ProjectMember[]
+  tasks   Task[]
+
+  @@index([ownerId])
+  @@index([isActive])
+}
+
+/// Hierarchy inside a project: the owner is the Team Manager (TM); LEAD = Team Leader / co-owner (TL); MEMBER = Team Member (TME).
+enum ProjectRole {
+  LEAD
+  MEMBER
+}
+
+model ProjectMember {
+  projectId Int
+  userId    Int
+  role      ProjectRole @default(MEMBER)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id])
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+/// "taskId is blocked by blockedById" (and therefore blockedById "is blocking" taskId).
+model TaskDependency {
+  taskId      Int
+  blockedById Int
+  task        Task     @relation("DepBlocked", fields: [taskId], references: [id], onDelete: Cascade)
+  blockedBy   Task     @relation("DepBlocker", fields: [blockedById], references: [id], onDelete: Cascade)
+  createdById Int
+  createdAt   DateTime @default(now())
+
+  @@id([taskId, blockedById])
+  @@index([blockedById])
+}
+
+model TaskAssignee {
+  taskId Int
+  userId Int
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User @relation(fields: [userId], references: [id])
+
+  @@id([taskId, userId])
+  @@index([userId])
+}
+
+model RecurrenceSeries {
+  id              Int          @id @default(autoincrement())
+  taskId          Int          @unique
+  task            Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  frequency       Frequency
+  interval        Int          @default(1)
+  byWeekday       Int[] // 0=Sunday .. 6=Saturday (weekly)
+  monthDay        Int? // 1-31, or -1 = last day (monthly, day-of-month pattern)
+  monthDays       Int[] // several days of the month (e.g. [1, 7]); overrides monthDay when not empty
+  monthNth        Int? // 1-4 or -1=last (monthly, relative pattern, with monthWeekday)
+  monthWeekday    Int? // 0-6
+  yearMonth       Int? // 1-12 (yearly)
+  yearDay         Int? // 1-31 (yearly)
+  startDate       String // YYYY-MM-DD (org tz). Rewritten to the cut-over date when a pattern changes.
+  endDate         String?
+  maxOccurrences  Int?
+  startTime       String // HH:mm
+  endTime         String // HH:mm
+  timezone        String       @default("Asia/Kolkata")
+  status          SeriesStatus @default(ACTIVE)
+  generatedThrough String? // last date the generator has covered
+  pausedAt        DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  instances TaskInstance[]
+
+  @@index([status])
+}
+
+model TaskInstance {
+  id               Int            @id @default(autoincrement())
+  taskId           Int
+  task             Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  seriesId         Int?
+  series           RecurrenceSeries? @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  assigneeId       Int
+  assignee         User           @relation("InstanceAssignee", fields: [assigneeId], references: [id])
+  sharedGroup      String? // links the per-assignee copies of a SHARED task
+  scheduledDate    String // YYYY-MM-DD in org tz (= due date for one-time tasks)
+  // Snapshot of the definition at generation time. Editing "this occurrence" or "future occurrences"
+  // changes these columns only on the targeted rows, which keeps history immutable.
+  title            String
+  description      String         @default("")
+  priority         Priority       @default(MEDIUM)
+  startAt          DateTime
+  dueAt            DateTime
+  requiresApproval Boolean        @default(true)
+  evidenceRequired Boolean        @default(false)
+  status           InstanceStatus @default(ASSIGNED)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  completionRemarks String?
+  approvedAt       DateTime?
+  disposedAt       DateTime?
+  skipReason       String?
+  isActive         Boolean        @default(true) // false when its task was deleted
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  history       StatusHistory[]
+  comments      Comment[]
+  attachments   Attachment[]
+  approvals     ApprovalRecord[]
+  disposal      DisposalRecord?
+  reassignments Reassignment[]
+  notifications Notification[]
+  checklist     ChecklistItem[]
+  timeEntries   TimeEntry[]
+
+  // Idempotency guarantee for the occurrence generator: the same occurrence for the same
+  // assignee can never be inserted twice, however many times the job runs.
+  @@unique([seriesId, scheduledDate, assigneeId])
+  @@index([assigneeId, status])
+  @@index([status, dueAt])
+  @@index([taskId])
+  @@index([scheduledDate])
+  @@index([isActive])
+}
+
+model StatusHistory {
+  id         Int             @id @default(autoincrement())
+  instanceId Int
+  instance   TaskInstance    @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  fromStatus InstanceStatus?
+  toStatus   InstanceStatus
+  actorId    Int?
+  actor      User?           @relation(fields: [actorId], references: [id])
+  remarks    String?
+  createdAt  DateTime        @default(now())
+
+  @@index([instanceId])
+}
+
+model Comment {
+  id         Int          @id @default(autoincrement())
+  instanceId Int
+  instance   TaskInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  authorId   Int
+  author     User         @relation(fields: [authorId], references: [id])
+  kind       CommentKind  @default(COMMENT)
+  body       String
+  createdAt  DateTime     @default(now())
+
+  @@index([instanceId])
+}
+
+model Attachment {
+  id           Int            @id @default(autoincrement())
+  taskId       Int?
+  task         Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  instanceId   Int?
+  instance     TaskInstance?  @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  kind         AttachmentKind @default(TASK)
+  originalName String
+  storedName   String         @unique // random server-generated name
+  mimeType     String
+  size         Int
+  uploadedById Int
+  createdAt    DateTime       @default(now())
+
+  @@index([taskId])
+  @@index([instanceId])
+}
+
+model ApprovalRecord {
+  id         Int            @id @default(autoincrement())
+  instanceId Int
+  instance   TaskInstance   @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  reviewerId Int
+  decision   ReviewDecision
+  remarks    String?
+  createdAt  DateTime       @default(now())
+
+  @@index([instanceId])
+}
+
+model DisposalRecord {
+  id           Int          @id @default(autoincrement())
+  instanceId   Int          @unique
+  instance     TaskInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  disposedById Int
+  remarks      String?
+  createdAt    DateTime     @default(now())
+}
+
+model Reassignment {
+  id         Int          @id @default(autoincrement())
+  instanceId Int
+  instance   TaskInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  fromUserId Int
+  toUserId   Int
+  byUserId   Int
+  reason     String?
+  createdAt  DateTime     @default(now())
+
+  @@index([instanceId])
+}
+
+model Notification {
+  id         Int              @id @default(autoincrement())
+  userId     Int
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  body       String           @default("")
+  instanceId Int?
+  instance   TaskInstance?    @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  // One notification per (user, event). The unique index makes duplicate delivery impossible even
+  // when jobs overlap or are retried.
+  dedupeKey  String
+  readAt     DateTime?
+  emailedAt  DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  details    Json     @default("{}")
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+model Setting {
+  key   String @id
+  value Json
+}
+
+/// Checklist inside one work item (the assignee ticks items off).
+model ChecklistItem {
+  id         Int          @id @default(autoincrement())
+  instanceId Int
+  instance   TaskInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  text       String
+  done       Boolean      @default(false)
+  doneAt     DateTime?
+  doneById   Int?
+  position   Int          @default(0)
+  createdById Int
+  createdAt  DateTime     @default(now())
+
+  @@index([instanceId])
+}
+
+/// Time actually spent on a work item, logged by its assignee (compared with the task's estimate).
+model TimeEntry {
+  id         Int          @id @default(autoincrement())
+  instanceId Int
+  instance   TaskInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  userId     Int
+  minutes    Int
+  note       String       @default("")
+  loggedOn   String // YYYY-MM-DD (org tz)
+  createdAt  DateTime     @default(now())
+
+  @@index([instanceId])
+  @@index([userId])
+}
