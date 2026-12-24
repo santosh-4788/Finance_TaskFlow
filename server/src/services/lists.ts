@@ -8,7 +8,7 @@ import { prisma, ci, IS_MSSQL } from '../lib/db';
 import { parseCode } from '../lib/ids';
 import { dayBounds, todayISO, toUtc } from '../lib/time';
 import { Access } from './permissions';
-import { availableActions, instanceInclude, OPEN_STATUSES, serializeInstance } from './workflow';
+import { availableActions, instanceInclude, OPEN_STATUSES, peersLoader, serializeInstance } from './workflow';
 
 export const VIEWS = [
   'my-day', 'important', 'planned', 'assigned-to-me', 'assigned-by-me', 'in-progress', 'pending-review', 'completed', 'disposed', 'team', 'all',
@@ -39,6 +39,8 @@ export interface ListQuery {
 }
 
 const REVIEWISH: InstanceStatus[] = [...OPEN_STATUSES, 'PENDING_REVIEW'];
+/** How far along a copy is (lower = further behind). */
+const STAGE: Partial<Record<InstanceStatus, number>> = { ASSIGNED: 0, RETURNED: 0, REOPENED: 0, IN_PROGRESS: 1, PENDING_REVIEW: 2 };
 
 /** Recurring occurrences whose day hasn't come yet are hidden from "to-do" lists (they appear in Planned/Recurring). */
 const notFuture = (today: string): Prisma.TaskInstanceWhereInput => ({ OR: [{ seriesId: null }, { scheduledDate: { lte: today } }] });
@@ -64,16 +66,37 @@ export async function viewWhere(access: Access, view: View, scope: 'mine' | 'all
         distinct: ['seriesId', 'assigneeId'],
         select: { id: true },
       });
-      return { task: { createdById: me }, status: { in: REVIEWISH }, OR: [notFuture(today), { id: { in: next.map((n) => n.id) } }] };
+      // A one-time task given to several people is ONE row here: the copy that is furthest behind stands for the task
+      // (so it only reads "Under review" once everybody has submitted). Each person's copy stays reachable from it.
+      const oneTime = await prisma.taskInstance.findMany({
+        where: { task: { createdById: me }, seriesId: null, sharedGroup: null, status: { in: REVIEWISH } },
+        select: { id: true, taskId: true, status: true }, orderBy: { id: 'asc' },
+      });
+      const rep = new Map<number, { id: number; rank: number }>();
+      for (const r of oneTime) {
+        const rank = STAGE[r.status] ?? 0;
+        const cur = rep.get(r.taskId);
+        if (!cur || rank < cur.rank) rep.set(r.taskId, { id: r.id, rank });
+      }
+      const keep = new Set([...rep.values()].map((x) => x.id));
+      const hide = oneTime.filter((r) => !keep.has(r.id)).map((r) => r.id);
+      return {
+        task: { createdById: me }, status: { in: REVIEWISH },
+        AND: [{ OR: [notFuture(today), { id: { in: next.map((n) => n.id) } }] }, ...(hide.length ? [{ id: { notIn: hide } }] : [])],
+      };
     }
     case 'in-progress':
       return { assigneeId: me, status: 'IN_PROGRESS' };
     case 'pending-review':
       // Submissions this person approves: their own assignments, and (in projects) Team Member work for a lead,
       // everything for the owner. Nobody reviews their own work.
+      // A copy of a multi-person one-time task waits until every co-assignee has finished their part.
       return {
         status: 'PENDING_REVIEW',
-        AND: [await access.reviewableWhere(), { NOT: { assigneeId: me, task: { createdById: { not: me } } } }],
+        AND: [
+          await access.reviewableWhere(), { NOT: { assigneeId: me, task: { createdById: { not: me } } } },
+          { OR: [{ seriesId: { not: null } }, { sharedGroup: { not: null } }, { task: { instances: { none: { seriesId: null, status: { in: OPEN_STATUSES } } } } }] },
+        ],
       };
     case 'completed':
       return scope === 'all' ? { status: { in: ['COMPLETED', 'APPROVED'] } } : { assigneeId: me, status: { in: ['COMPLETED', 'APPROVED'] } };
@@ -158,13 +181,21 @@ export async function listInstances(access: Access, q: ListQuery, now = new Date
   const view = q.view ?? 'all';
   const page = Math.max(1, q.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, q.pageSize ?? 25));
-  const where: Prisma.TaskInstanceWhereInput = {
+  const base: Prisma.TaskInstanceWhereInput = {
     AND: [await access.visibleInstanceWhere(), await viewWhere(access, view, q.scope, now), ...buildFilters(q, now)],
+  };
+  // A task given to several people is ONE row (the copy furthest behind stands for it), listing everyone - one-time and
+  // recurring alike (#14259, #14282). Pending review keeps one row per submission: each person's work is approved on its own.
+  const team = view !== 'pending-review' ? await teamGroups(base) : null;
+  const where: Prisma.TaskInstanceWhereInput = team?.hide.length ? { AND: [base, { id: { notIn: team.hide } }] } : base;
+  const finish = async (rows: Parameters<typeof serializeInstance>[0][]) => {
+    const items = await serializeRows(access, rows, now);
+    return team ? items.map((it) => (team.grouped(it.id) ? { ...it, peers: team.matesOf(it.id) } : it)) : items;
   };
   const defaultSort = view === 'completed' || view === 'disposed' ? 'desc' : 'asc';
   if (IS_MSSQL && (q.sort === 'priority' || q.sort === 'status')) {
     const { total, rows } = await pageByEnum(q.sort, q.order ?? defaultSort, where, (page - 1) * pageSize, pageSize);
-    const items = await Promise.all(rows.map(async (r) => ({ ...serializeInstance(r, now), actions: await availableActions(access, r) })));
+    const items = await finish(rows);
     return { items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
   }
   const [total, rows] = await Promise.all([
@@ -177,7 +208,7 @@ export async function listInstances(access: Access, q: ListQuery, now = new Date
       take: pageSize,
     }),
   ]);
-  const items = await Promise.all(rows.map(async (r) => ({ ...serializeInstance(r, now), actions: await availableActions(access, r) })));
+  const items = await finish(rows);
   return { items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
@@ -199,4 +230,34 @@ export async function viewCounts(access: Access, now = new Date()) {
     prisma.taskInstance.count({ where: { AND: [vis, { assigneeId: access.actor.id, completedAt: { gte: dayStart, lt: dayEnd } }] } }),
   ]);
   return { myDay, assignedToMe, pendingReview, inProgress, overdue, important, dueToday, doneToday };
+}
+
+/** List rows: the instance, what this person may do with it, and its co-assignees (multi-person one-time tasks). */
+/**
+ * Group the rows a list would show by "the same piece of work for several people": a one-time task's copies, a shared
+ * group, or one day's occurrence of a recurring task. One representative per group (least advanced, then oldest) is
+ * kept; `matesOf` gives the others so the row can name everyone.
+ */
+async function teamGroups(where: Prisma.TaskInstanceWhereInput) {
+  const rows = await prisma.taskInstance.findMany({
+    where, orderBy: { id: 'asc' },
+    select: { id: true, taskId: true, seriesId: true, scheduledDate: true, sharedGroup: true, status: true, completedAt: true, assignee: { select: { id: true, name: true } } },
+  });
+  const keyOf = (r: (typeof rows)[number]) => (r.seriesId != null ? `s${r.seriesId}|${r.scheduledDate}` : r.sharedGroup ? `g${r.sharedGroup}` : `t${r.taskId}`);
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) groups.set(keyOf(r), [...(groups.get(keyOf(r)) ?? []), r]);
+  const hide: number[] = [];
+  const mates = new Map<number, { id: number; status: InstanceStatus; completedAt: Date | null; assignee: { id: number; name: string } }[]>();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const rep = g.reduce((best, r) => ((STAGE[r.status] ?? 0) < (STAGE[best.status] ?? 0) ? r : best), g[0]!);
+    hide.push(...g.filter((r) => r.id !== rep.id).map((r) => r.id));
+    mates.set(rep.id, g.filter((r) => r.id !== rep.id).map((r) => ({ id: r.id, status: r.status, completedAt: r.completedAt, assignee: r.assignee })));
+  }
+  return { hide, grouped: (id: number) => mates.has(id), matesOf: (id: number) => mates.get(id) ?? [] };
+}
+
+async function serializeRows(access: Access, rows: Parameters<typeof serializeInstance>[0][], now: Date) {
+  const peers = await peersLoader(access, rows);
+  return Promise.all(rows.map(async (r) => ({ ...serializeInstance(r, now), ...peers(r), actions: await availableActions(access, r) })));
 }

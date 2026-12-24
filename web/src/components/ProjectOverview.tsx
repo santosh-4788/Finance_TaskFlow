@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AlertTriangle, CalendarRange, ChevronDown, Download, FileSpreadsheet, Pencil, UserRound, Users, X } from 'lucide-react';
 import { useMemo } from 'react';
-import { api, qs } from '../lib/api';
+import { api, API_BASE, qs } from '../lib/api';
 import { addDays, dateKey, fmtDate, todayKey } from '../lib/format';
 import { GROUP, PROJECT_COLORS, PROJECT_STATUS, ProjectIcon } from '../lib/projects';
 import type { Project, ProjectTask, StatusGroup } from '../lib/types';
@@ -194,7 +194,7 @@ const REPORTS = [
 export function ExportMenu({ projectId, projectName }: { projectId?: number; projectName?: string }) {
   const download = (report: string) => {
     const a = document.createElement('a');
-    a.href = `/api/projects/export.xlsx${qs({ report, projectId })}`;
+    a.href = `${API_BASE}/projects/export.xlsx${qs({ report, projectId })}`;
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();

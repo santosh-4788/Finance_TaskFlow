@@ -1,4 +1,4 @@
-# TaskFlow REST API
+# OneTask REST API
 
 Base path `/api`. JSON in / JSON out. Authentication is a session cookie (`tf_session`, httpOnly, SameSite=Lax).
 

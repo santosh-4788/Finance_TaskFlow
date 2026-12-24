@@ -7,10 +7,12 @@ import helmet from 'helmet';
 import multer from 'multer';
 import { Prisma } from '@prisma/client';
 import { authenticate, csrfGuard } from './auth/middleware';
+import { hideConfidentialAccounts } from './services/hiddenAccounts';
 import { config } from './lib/config';
 import { HttpError } from './lib/errors';
 import { attachmentsRouter } from './routes/attachments';
 import { authRouter } from './routes/auth';
+import { chatRouter } from './routes/chat';
 import { adminRouter, dashboardRouter, reportsRouter, settingsRouter } from './routes/insights';
 import { instancesRouter } from './routes/instances';
 import { notificationsRouter } from './routes/notifications';
@@ -44,7 +46,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
 
   // Everything below requires a valid session.
-  app.use('/api', authenticate);
+  app.use('/api', authenticate, hideConfidentialAccounts);
   app.use('/api/users', usersRouter);
   app.use('/api/org', orgRouter);
   app.use('/api/tasks', tasksRouter);
@@ -54,6 +56,7 @@ export function createApp() {
   app.use('/api/series', seriesRouter);
   app.use('/api/attachments', attachmentsRouter);
   app.use('/api/notifications', notificationsRouter);
+  app.use('/api/chat', chatRouter);
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/settings', settingsRouter);

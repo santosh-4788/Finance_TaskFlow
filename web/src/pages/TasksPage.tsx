@@ -118,9 +118,14 @@ export default function TasksPage() {
               <Select aria-label="Department" value={get('departmentId')} onChange={(e) => set({ departmentId: e.target.value })}><option value="">Any department</option>{depts.data?.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
               {isSupervisor && <Select aria-label="Assigned to" value={get('assigneeId')} onChange={(e) => set({ assigneeId: e.target.value })}><option value="">Anyone assigned</option>{people.data?.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}
               {isSupervisor && <Select aria-label="Assigned by" value={get('createdById')} onChange={(e) => set({ createdById: e.target.value })}><option value="">Anyone assigned by</option>{people.data?.users.filter((u) => u.role !== 'EMPLOYEE' || u.canAssign).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}
-              <label className="flex items-center gap-2 text-xs text-muted">Due from<Input type="date" aria-label="Due from" className="!h-10" value={get('from')} onChange={(e) => set({ from: e.target.value })} /></label>
-              <label className="flex items-center gap-2 text-xs text-muted">to<Input type="date" aria-label="Due to" className="!h-10" value={get('to')} min={get('from')} onChange={(e) => set({ to: e.target.value })} /></label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={get('overdue') === 'true'} onChange={(e) => set({ overdue: e.target.checked ? 'true' : null })} />Overdue only</label>
+              {/* Due-date range on its own full-width row: "Due from [date] to [date]  [ ] Overdue only" (never squeezed into one grid cell). */}
+              <div className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-2">
+                <span className="whitespace-nowrap text-xs text-muted">Due from</span>
+                <Input type="date" aria-label="Due from" className="!h-10 !w-[10.5rem] shrink-0" value={get('from')} max={get('to') || undefined} onChange={(e) => set({ from: e.target.value })} />
+                <span className="whitespace-nowrap text-xs text-muted">to</span>
+                <Input type="date" aria-label="Due to" className="!h-10 !w-[10.5rem] shrink-0" value={get('to')} min={get('from') || undefined} onChange={(e) => set({ to: e.target.value })} />
+                <label className="ml-1 inline-flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" className="size-4 shrink-0" checked={get('overdue') === 'true'} onChange={(e) => set({ overdue: e.target.checked ? 'true' : null })} />Overdue only</label>
+              </div>
               {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => set({ status: null, priority: null, departmentId: null, createdById: null, assigneeId: null, from: null, to: null, overdue: null, doneOn: null })}><X className="size-4" />Clear filters</Button>}
             </div>
           )}
@@ -138,7 +143,7 @@ export default function TasksPage() {
         </div>
       </section>
 
-      <aside className={clsx('min-h-0 border-l border-line', selected ? 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:bg-solid' : 'max-lg:hidden')} aria-label="Task details">
+      <aside className={clsx('min-h-0 border-l border-line', selected ? 'max-lg:fixed max-lg:inset-0 max-lg:z-30 panel-safe max-lg:bg-solid' : 'max-lg:hidden')} aria-label="Task details">
         {selected ? <div className="h-full anim-slide bg-surface"><TaskDetail key={selected} id={selected} onClose={() => set({ task: null }, false)} /></div> : (
           <div className="flex h-full items-center justify-center bg-surface-2/40 p-8"><Empty icon={<ListChecks className="size-6" />} title="Select a task" hint="Its details, activity and actions appear here." /></div>
         )}

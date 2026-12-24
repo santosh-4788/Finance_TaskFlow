@@ -18,7 +18,7 @@ import { cleanText } from '../lib/html';
 import { instanceCode, taskCode } from '../lib/ids';
 import { notify } from './notifications';
 import { Access } from './permissions';
-import { allowedTargets, instanceInclude, OPEN_STATUSES, STATUS_TARGETS, TERMINAL_STATUSES, type StatusTarget } from './workflow';
+import { allowedTargets, coAssigneeIds, instanceInclude, OPEN_STATUSES, STATUS_TARGETS, TERMINAL_STATUSES, type StatusTarget } from './workflow';
 
 const LABEL: Record<StatusTarget, string> = { TODO: 'To do', IN_PROGRESS: 'In progress', REVIEW: 'Under review', DONE: 'Completed', ARCHIVED: 'Archived', CANCELLED: 'Cancelled' };
 const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', CRITICAL: 'Urgent' };
@@ -112,11 +112,15 @@ export async function setStatus(access: Access, id: number, target: StatusTarget
       }
       await audit(tx, actor.id, 'instance.set_status', 'TaskInstance', id, { from, to, target, override: byManager }, ip);
       const rcpt = actor.id === inst.assigneeId ? inst.task.createdById : inst.assigneeId;
-      if (rcpt !== actor.id)
-        await notify(tx, [{
-          userId: rcpt, type: target === 'CANCELLED' ? 'CANCELLED' : target === 'DONE' && to === 'APPROVED' ? 'APPROVED' : 'UPDATED', instanceId: id,
-          dedupeKey: `status:${id}:${Date.now()}`, title: `${LABEL[target]}: ${inst.title}`, body: `${actor.name} moved ${instanceCode(id)} to ${LABEL[target]}.${remarksIn ? ` ${note}` : ''}`,
-        }]);
+      // Task given to several people: the assigner and every co-assignee hear about it as well.
+      const circle = await coAssigneeIds(tx, inst);
+      const everyone = [...new Set([rcpt, ...(circle.length ? [...circle, inst.task.createdById, inst.assigneeId] : [])])].filter((u) => u !== actor.id);
+      const whose = circle.length ? (inst.assigneeId === actor.id ? 'their part of ' : `${inst.assignee.name}’s part of `) : '';
+      const stamp = Date.now();
+      await notify(tx, everyone.map((userId) => ({
+        userId, type: target === 'CANCELLED' ? ('CANCELLED' as const) : target === 'DONE' && to === 'APPROVED' ? ('APPROVED' as const) : ('UPDATED' as const), instanceId: id,
+        dedupeKey: `status:${id}:${stamp}`, title: `${LABEL[target]}: ${inst.title}`, body: `${actor.name} moved ${whose}${instanceCode(id)} to ${LABEL[target]}.${remarksIn ? ` ${note}` : ''}`,
+      })));
       return tx.taskInstance.findUniqueOrThrow({ where: { id }, include: instanceInclude });
     },
     { timeout: 15000 },

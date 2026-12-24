@@ -34,7 +34,7 @@ export async function sendPendingEmails(limit = 50): Promise<number> {
         from: config.SMTP_FROM,
         to: n.user.email,
         subject: n.title,
-        text: `${n.body}\n\nOpen in TaskFlow: ${link}`,
+        text: `${n.body}\n\nOpen in OneTask: ${link}`,
       });
       await prisma.notification.update({ where: { id: n.id }, data: { emailedAt: new Date() } });
       sent++;

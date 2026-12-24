@@ -187,6 +187,89 @@ describe('multiple assignees on a live task', () => {
   });
 });
 
+describe('reassigning and multi-person tasks (GoodDay bugs 14239-14246)', () => {
+  const rel = async (c: Client, t: number) => (await c.get(`/api/tasks/${t}/relations`)).body;
+
+  it('reassigning moves the same work item and keeps the assignee list in step - no stale person, no duplicate copy', async () => {
+    const t = (await mgrA.post('/api/tasks', oneTime([org.a1.id], { title: 'Reassign me' }))).body.taskId;
+    const i = await firstInstance(t);
+    await a1.post(`/api/instances/${i.id}/comments`, { body: 'a1 was here' });
+    expect((await act(mgrA, i.id, 'reassign', { toUserId: org.a2.id })).status).toBe(200);
+    // one task record, one work item, history and comments kept on it
+    expect(await prisma.taskInstance.count({ where: { taskId: t } })).toBe(1);
+    expect((await prisma.taskAssignee.findMany({ where: { taskId: t } })).map((a) => a.userId)).toEqual([org.a2.id]);
+    expect((await rel(mgrA, t)).assignees.map((a: any) => a.user.id)).toEqual([org.a2.id]);
+    const d = (await a2.get(`/api/instances/${i.id}`)).body.instance;
+    expect(d.comments.map((c: any) => c.body)).toContain('a1 was here');
+    // the new assignee cannot be "added" again (that used to create a second copy)
+    expect((await mgrA.post(`/api/tasks/${t}/assignees`, { userIds: [org.a2.id] })).status).toBe(400);
+    expect(await prisma.taskInstance.count({ where: { taskId: t } })).toBe(1);
+    // the previous assignee can be added back as a new person
+    expect((await mgrA.post(`/api/tasks/${t}/assignees`, { userIds: [org.a1.id] })).status).toBe(201);
+  });
+
+  it('cannot reassign a one-time task to someone who already works on it', async () => {
+    const t = (await mgrA.post('/api/tasks', oneTime([org.a1.id, org.a2.id]))).body.taskId;
+    const i1 = await firstInstance(t, org.a1.id);
+    expect((await act(mgrA, i1.id, 'reassign', { toUserId: org.a2.id })).status).toBe(409);
+  });
+
+  it('the assigner is never added to their own task through "Add people"', async () => {
+    const t = (await mgrA.post('/api/tasks', oneTime([org.a1.id]))).body.taskId;
+    expect((await mgrA.post(`/api/tasks/${t}/assignees`, { userIds: [org.mgrA.id] })).status).toBe(400);
+    expect((await rel(mgrA, t)).createdById).toBe(org.mgrA.id);
+  });
+
+  it('a manager can pass on a task they received to their own team', async () => {
+    const head = await login(org.head);
+    const t = (await head.post('/api/tasks', oneTime([org.mgrA.id], { title: 'Delegate me' }))).body.taskId;
+    const i = await firstInstance(t);
+    const d = (await mgrA.get(`/api/instances/${i.id}`)).body.instance;
+    expect(d.actions).toContain('reassign');
+    expect((await act(mgrA, i.id, 'reassign', { toUserId: org.a1.id })).status).toBe(200);
+    expect((await prisma.taskInstance.findUniqueOrThrow({ where: { id: i.id } })).assigneeId).toBe(org.a1.id);
+    expect(await notes(org.head.id, i.id, 'REASSIGNED')).toHaveLength(1); // the assigner is told
+    // an employee who received work cannot pass it on
+    const t2 = (await mgrA.post('/api/tasks', oneTime([org.a1.id]))).body.taskId;
+    expect((await act(a1, (await firstInstance(t2)).id, 'reassign', { toUserId: org.a2.id })).status).toBe(403);
+  });
+
+  it('a task given to several people goes to review only when all of them have completed it', async () => {
+    const t = (await mgrA.post('/api/tasks', oneTime([org.a1.id, org.a2.id], { title: 'Joint report' }))).body.taskId;
+    const i1 = await firstInstance(t, org.a1.id);
+    const i2 = await firstInstance(t, org.a2.id);
+    expect((await act(a1, i1.id, 'complete', { remarks: 'my half' })).status).toBe(200);
+    const pending = async () => (await mgrA.get('/api/instances?view=pending-review')).body.items.filter((x: any) => x.taskId === t);
+    expect(await pending()).toHaveLength(0); // a2 is still working
+    expect((await notes(org.mgrA.id, i1.id, 'SUBMITTED'))[0].title).toMatch(/^Progress:/);
+    // the assigner sees ONE row for the task, standing at the copy that is furthest behind
+    const mine = (await mgrA.get('/api/instances?view=assigned-by-me&pageSize=100')).body.items.filter((x: any) => x.taskId === t);
+    expect(mine.map((x: any) => x.id)).toEqual([i2.id]);
+    expect(mine[0].peers.map((p: any) => p.assignee.id)).toEqual([org.a1.id]);
+    const d1 = (await a1.get(`/api/instances/${i1.id}`)).body.instance;
+    expect(d1.waitingOn).toBe(1);
+    expect(d1.peers).toEqual([]); // co-assignee details are for the assigner only
+    // the assigner's view of a2's copy includes what a1 did on theirs
+    expect((await mgrA.get(`/api/instances/${i2.id}`)).body.instance.teamActivity.some((a: any) => a.instanceId === i1.id && a.to === 'PENDING_REVIEW')).toBe(true);
+    expect((await act(a2, i2.id, 'complete', { remarks: 'other half' })).status).toBe(200);
+    expect((await pending()).map((x: any) => x.id).sort()).toEqual([i1.id, i2.id].sort());
+    expect((await notes(org.mgrA.id, i2.id, 'SUBMITTED'))[0].title).toMatch(/^Review needed:/);
+  });
+
+  it('an assignee left behind by a reassignment made before the fix is hidden, and one with only cancelled work can be removed', async () => {
+    const t = (await mgrA.post('/api/tasks', oneTime([org.a1.id, org.a2.id]))).body.taskId;
+    const i1 = await firstInstance(t, org.a1.id);
+    // Old behaviour: a1's copy was moved to someone else without updating the assignee list.
+    await prisma.taskInstance.update({ where: { id: i1.id }, data: { assigneeId: org.mgrA.id } });
+    expect((await rel(mgrA, t)).assignees.map((a: any) => a.user.id).sort()).toEqual([org.mgrA.id, org.a2.id].sort());
+    // Only cancelled work left: shown as cancelled, and removable even though they are not "active".
+    await prisma.taskInstance.update({ where: { id: i1.id }, data: { assigneeId: org.a1.id, status: 'CANCELLED' } });
+    expect((await rel(mgrA, t)).assignees.find((a: any) => a.user.id === org.a1.id).group).toBe('CLOSED');
+    expect((await mgrA.del(`/api/tasks/${t}/assignees/${org.a1.id}`)).status).toBe(200);
+    expect((await rel(mgrA, t)).assignees.map((a: any) => a.user.id)).toEqual([org.a2.id]);
+  });
+});
+
 describe('change notifications', () => {
   it('assignees (not the editor) are told when details or deadlines change', async () => {
     const t = (await mgrA.post('/api/tasks', oneTime([org.a1.id, org.a2.id]))).body.taskId;
@@ -218,7 +301,7 @@ describe('Excel exports', () => {
     const r = await download(mgrA, `report=all&projectId=${pid}`);
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toContain('spreadsheetml');
-    expect(r.headers['content-disposition']).toMatch(/taskflow-all-export-proj-.*\.xlsx/);
+    expect(r.headers['content-disposition']).toMatch(/onetask-all-export-proj-.*\.xlsx/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(r.body);
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Projects', 'All tasks', 'By person', 'Tasks by person', 'Pending', 'Completed', 'Overdue']);

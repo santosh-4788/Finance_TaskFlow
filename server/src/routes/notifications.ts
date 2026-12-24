@@ -13,10 +13,11 @@ notificationsRouter.get(
     // Hide notifications about deleted tasks (their work items are soft-deleted).
     const where = { userId: req.user!.id, OR: [{ instanceId: null }, { instance: { isActive: true } }], ...(q.unread === 'true' ? { readAt: null } : {}) };
     const [items, unread] = await Promise.all([
-      prisma.notification.findMany({ where, orderBy: { id: 'desc' }, take: q.limit, select: { id: true, type: true, title: true, body: true, instanceId: true, readAt: true, createdAt: true } }),
+      prisma.notification.findMany({ where, orderBy: { id: 'desc' }, take: q.limit, select: { id: true, type: true, title: true, body: true, instanceId: true, readAt: true, createdAt: true, dedupeKey: true } }),
       prisma.notification.count({ where: { userId: req.user!.id, readAt: null } }),
     ]);
-    res.json({ items, unread });
+    // Chat alerts keep the page they open in dedupeKey ("chat:/chat?c=...#unique").
+    res.json({ items: items.map(({ dedupeKey, ...n }) => ({ ...n, link: dedupeKey?.startsWith('chat:') ? dedupeKey.slice(5).split('#')[0] : null })), unread });
   }),
 );
 

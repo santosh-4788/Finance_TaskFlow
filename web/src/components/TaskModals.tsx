@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { api, ApiError } from '../lib/api';
-import type { TaskRelations } from '../lib/types';
+import { addPeopleExclude, type TaskRelations } from '../lib/types';
 import { ReminderModal } from './ReminderEditor';
 import { Avatar, Button, Modal, Spinner, useUi } from './ui';
 import { UserPicker } from './UserPicker';
@@ -32,7 +32,7 @@ export function AddPeopleModal({ taskId, title, onClose }: { taskId: number; tit
           </div>
           <div>
             <div className="mb-1.5 text-[13px] font-medium">Add</div>
-            <UserPicker value={ids} onChange={setIds} exclude={r.assignees.map((a) => a.user.id)} placeholder="Search people…" projectId={r.project?.id} />
+            <UserPicker value={ids} onChange={setIds} exclude={addPeopleExclude(r)} placeholder="Search people…" projectId={r.project?.id} />
             <p className="mt-1.5 text-xs text-muted">{r.type === 'RECURRING' ? 'They get every occurrence from today onward.' : r.assignmentMode === 'SHARED' ? 'Shared task: completion by anyone completes it for everyone.' : 'Each person gets their own copy with the same due date and is notified.'}</p>
           </div>
         </div>

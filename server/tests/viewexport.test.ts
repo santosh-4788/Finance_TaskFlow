@@ -43,7 +43,7 @@ describe('download every Projects & Tasks view', () => {
     for (const [view, sheets] of Object.entries(expected)) {
       const { wb, filename } = await load(mgrA, `view=${view}&projectId=${pid}`);
       expect(wb.worksheets.map((w) => w.name), view).toEqual(sheets);
-      expect(filename).toContain(`taskflow-${view}-view-export-proj`);
+      expect(filename).toContain(`onetask-${view}-view-export-proj`);
     }
     const cal = await load(mgrA, `view=calendar&projectId=${pid}&month=${dayOffset(0).slice(0, 7)}`);
     expect(cal.wb.worksheets[0].name).toBe(`Calendar ${dayOffset(0).slice(0, 7)}`);

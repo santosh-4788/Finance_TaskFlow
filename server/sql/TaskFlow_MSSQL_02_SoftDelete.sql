@@ -13,7 +13,7 @@
    Safe to run more than once.
    ===================================================================================================== */
 
-USE [TaskFlow];
+USE [OneTask];
 GO
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;

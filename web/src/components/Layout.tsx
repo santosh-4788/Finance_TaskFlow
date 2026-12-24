@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  Archive, BarChart3, Bell, FolderKanban, CalendarDays, CheckCircle2, CheckCheck, ClipboardCheck, FileEdit, Inbox, LayoutDashboard, LogOut, Menu, Moon, PlayCircle, Plus, Repeat, Search, Send, Settings as Cog, Star, Sun, Trash2, Users, X,
+  Archive, BarChart3, Bell, FolderKanban, CalendarDays, CheckCircle2, CheckCheck, ClipboardCheck, FileEdit, Inbox, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, PlayCircle, Plus, Repeat, Search, Send, Settings as Cog, Star, Sun, Trash2, Users, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useChat } from '../chat/ChatProvider';
+import { LiveBanners } from '../chat/LiveBanners';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ROLE_LABEL, timeAgo } from '../lib/format';
@@ -58,12 +60,14 @@ export function Layout() {
   }, [canCreate]);
 
   const c = counts.data;
+  const chat = useChat();
   // Grouped in the order people work: today -> projects -> my own tasks -> managing others -> insights.
   // (Important / Planned were dropped: they duplicated Assigned to Me with a priority / date filter.)
   const reviews = isSupervisor || hierarchyRole !== 'TME';
   const items: { to: string; label: string; icon: typeof Sun; badge?: number; show?: boolean; section?: string }[] = [
     { to: '/tasks/my-day', label: 'My Day', icon: Sun, badge: c?.myDay },
     { to: '/projects', label: 'Projects & Tasks', icon: FolderKanban },
+    { to: '/chat', label: 'Chat', icon: MessageCircle, badge: chat.unread, show: chat.enabled },
     { to: '/tasks/assigned-to-me', label: 'Assigned to Me', icon: Inbox, badge: c?.assignedToMe, section: 'My work' },
     { to: '/tasks/in-progress', label: 'In Progress', icon: PlayCircle, badge: c?.inProgress, section: 'My work' },
     { to: '/tasks/completed', label: 'Completed', icon: CheckCircle2, section: 'My work' },
@@ -82,10 +86,10 @@ export function Layout() {
   return (
     <div className="safe-x safe-t safe-b flex h-dvh overflow-hidden">
       {drawer && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setDrawer(false)} aria-hidden />}
-      <aside className={clsx('fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pl-[env(safe-area-inset-left)] border-r border-line bg-sidebar transition-transform max-lg:bg-solid lg:static lg:m-2.5 lg:mr-0 lg:w-[248px] lg:translate-x-0 lg:rounded-[22px] lg:border lg:shadow-card', drawer ? 'translate-x-0' : '-translate-x-full')} aria-label="Primary">
+      <aside className={clsx('fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col drawer-safe border-r border-line bg-sidebar transition-transform max-lg:bg-solid lg:static lg:m-2.5 lg:mr-0 lg:w-[248px] lg:translate-x-0 lg:rounded-[22px] lg:border lg:shadow-card', drawer ? 'translate-x-0' : '-translate-x-full')} aria-label="Primary">
         <div className="flex h-16 items-center gap-2.5 px-4">
           <OneInsureMark className="size-9 !rounded-[10px]" />
-          <span className="leading-tight"><span className="block text-[15px] font-semibold tracking-[-.02em]">TaskFlow</span><span className="block text-[11px] text-muted">by OneInsure</span></span>
+          <span className="leading-tight"><span className="block text-[15px] font-semibold tracking-[-.02em]">OneTask</span><span className="block text-[11px] text-muted">by OneInsure</span></span>
           <IconButton label="Close menu" className="ml-auto lg:hidden" onClick={() => setDrawer(false)}><X className="size-4" /></IconButton>
         </div>
         <nav className="flex-1 space-y-px overflow-y-auto px-2.5 pb-4">
@@ -110,7 +114,7 @@ export function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="mac-toolbar relative z-20 flex h-14 shrink-0 items-center gap-2.5 px-3 sm:px-5">
+        <header className="mac-toolbar relative z-20 flex h-14 shrink-0 items-center gap-2.5 px-3 sm:h-[68px] sm:px-5 sm:pt-3 sm:pb-1">
           <IconButton label="Open menu" className="lg:hidden" onClick={() => setDrawer(true)}><Menu className="size-5" /></IconButton>
           <form role="search" className="relative max-w-xl flex-1" onSubmit={(e) => { e.preventDefault(); if (search.trim()) nav(`/tasks/all?q=${encodeURIComponent(search.trim())}`); }}>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-[15px] -translate-y-1/2 text-muted" aria-hidden />
@@ -128,6 +132,7 @@ export function Layout() {
         </header>
         <main className="min-h-0 flex-1 overflow-hidden"><Outlet /></main>
       </div>
+      <LiveBanners />
       <Confetti />
       {formOpen && <TaskForm initialTitle={formOpen.title} draftId={formOpen.draftId} initialProjectId={formOpen.projectId} initialParentId={formOpen.parentId} onClose={() => setFormOpen(null)} />}
     </div>
@@ -170,6 +175,12 @@ function Bell_() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['notifs'], queryFn: () => api<{ items: Notification[]; unread: number }>('/notifications?limit=30'), refetchInterval: 30_000 });
+  // Chat and calls push new bell entries straight away.
+  useEffect(() => {
+    const h = () => void qc.invalidateQueries({ queryKey: ['notifs'] });
+    window.addEventListener('tf:notifs', h);
+    return () => window.removeEventListener('tf:notifs', h);
+  }, [qc]);
   const readAll = useMutation({ mutationFn: () => api('/notifications/read-all', { method: 'POST', body: {} }), onSuccess: () => qc.invalidateQueries({ queryKey: ['notifs'] }) });
   const readOne = useMutation({ mutationFn: (id: number) => api(`/notifications/${id}/read`, { method: 'POST', body: {} }), onSuccess: () => qc.invalidateQueries({ queryKey: ['notifs'] }) });
   useEffect(() => {
@@ -196,7 +207,7 @@ function Bell_() {
               <li key={n.id}>
                 <button
                   className={clsx('flex w-full gap-3 border-b border-line px-4 py-3 text-left hover:bg-surface-2', !n.readAt && 'bg-accent-soft/40')}
-                  onClick={() => { if (!n.readAt) readOne.mutate(n.id); setOpen(false); if (n.instanceId) nav(`/tasks/all?task=${n.instanceId}`); }}
+                  onClick={() => { if (!n.readAt) readOne.mutate(n.id); setOpen(false); if (n.link) nav(n.link); else if (n.instanceId) nav(`/tasks/all?task=${n.instanceId}`); }}
                 >
                   <span className={clsx('mt-1.5 size-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-accent')} aria-hidden />
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{n.title}</span><span className="line-clamp-2 text-xs text-muted">{n.body}</span><span className="text-[11px] text-muted">{timeAgo(n.createdAt)}</span></span>

@@ -9,7 +9,7 @@
  * Only the assigner (task creator) or a Super Admin may do either. Everybody affected is notified.
  */
 import { audit } from '../lib/audit';
-import { prisma } from '../lib/db';
+import { prisma, type Db } from '../lib/db';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { cleanText } from '../lib/html';
 import { instanceCode } from '../lib/ids';
@@ -20,6 +20,25 @@ import { Access } from './permissions';
 import { normaliseReminders, type Reminders } from './reminders';
 import { getSettings } from './settings';
 import { OPEN_STATUSES } from './workflow';
+
+/**
+ * Who is really working on a task. One-time tasks: everyone holding a live (not cancelled / skipped) work item - this
+ * follows reassignments, which move a work item to another person. Recurring tasks: the series' assignee list.
+ */
+export async function activeAssigneeIds(db: Db, task: { id: number; type: string; assignees: { userId: number }[] }): Promise<Set<number>> {
+  if (task.type !== 'ONE_TIME') return new Set(task.assignees.map((a) => a.userId));
+  const rows = await db.taskInstance.findMany({ where: { taskId: task.id, seriesId: null, status: { notIn: ['CANCELLED', 'SKIPPED'] } }, select: { assigneeId: true } });
+  return new Set(rows.map((r) => r.assigneeId));
+}
+
+/** Tell the people already on a task (and its assigner) that its team changed, linking each to their own work item. */
+async function tellTeam(db: Db, task: { id: number; title: string; createdById: number }, members: number[], actorId: number, key: string, body: string) {
+  const to = [...new Set([...members, task.createdById])].filter((u) => u !== actorId);
+  if (!to.length) return;
+  const own = await db.taskInstance.findMany({ where: { taskId: task.id, assigneeId: { in: to }, status: { notIn: ['CANCELLED', 'SKIPPED'] } }, orderBy: { id: 'desc' }, select: { id: true, assigneeId: true } });
+  const any = await db.taskInstance.findFirst({ where: { taskId: task.id, status: { notIn: ['CANCELLED', 'SKIPPED'] } }, orderBy: { id: 'desc' }, select: { id: true } });
+  await notify(db, to.map((userId) => ({ userId, type: 'UPDATED' as const, instanceId: own.find((o) => o.assigneeId === userId)?.id ?? any?.id ?? null, dedupeKey: key, title: `Team changed: ${task.title}`, body })));
+}
 
 async function loadOwnActiveTask(access: Access, taskId: number) {
   const task = await prisma.task.findUnique({ where: { id: taskId }, include: { assignees: { include: { user: true } }, series: true } });
@@ -32,9 +51,17 @@ async function loadOwnActiveTask(access: Access, taskId: number) {
 export async function addAssignees(access: Access, taskId: number, userIds: number[], ip?: string | null) {
   const task = await loadOwnActiveTask(access, taskId);
   const settings = await getSettings(prisma);
-  const current = new Set(task.assignees.map((a) => a.userId));
-  const ids = [...new Set(userIds)].filter((u) => !current.has(u));
-  if (!ids.length) throw badRequest('Those people are already assigned');
+  const current = await activeAssigneeIds(prisma, task);
+  const ids = [...new Set(userIds)];
+  if (!ids.length) throw badRequest('Choose at least one person');
+  // The assigner hands the work out; they are not added to it as one more assignee.
+  if (ids.includes(task.createdById) && !current.has(task.createdById))
+    throw badRequest(task.createdById === access.actor.id ? 'You assigned this task, so you cannot add yourself as an assignee' : 'The person who assigned this task cannot be added as an assignee');
+  const already = ids.filter((u) => current.has(u));
+  if (already.length) {
+    const names = (await prisma.user.findMany({ where: { id: { in: already } }, select: { name: true } })).map((u) => u.name);
+    throw badRequest(`${names.join(', ') || 'That person'} ${already.length === 1 ? 'is' : 'are'} already assigned to this task`);
+  }
   if (!settings.allowMultiAssign) throw badRequest('Assigning to multiple people is disabled by your administrator');
   if (current.size + ids.length > 50) throw badRequest('Too many assignees (max 50)');
   const users = await prisma.user.findMany({ where: { id: { in: ids } } });
@@ -96,6 +123,8 @@ export async function addAssignees(access: Access, taskId: number, userIds: numb
           };
         }),
       );
+      const names = users.filter((u) => ids.includes(u.id)).map((u) => u.name).join(', ');
+      await tellTeam(tx, task, [...current].filter((u) => !ids.includes(u)), access.actor.id, `team-added:${taskId}:${Date.now()}`, `${access.actor.name} added ${names} to this task.`);
       await audit(tx, access.actor.id, 'task.add_assignees', 'Task', taskId, { added: ids }, ip);
       return created;
     },
@@ -105,8 +134,10 @@ export async function addAssignees(access: Access, taskId: number, userIds: numb
 
 export async function removeAssignee(access: Access, taskId: number, userId: number, reason: string | undefined, ip?: string | null) {
   const task = await loadOwnActiveTask(access, taskId);
-  if (!task.assignees.some((a) => a.userId === userId)) throw notFound('That person is not assigned to this task');
-  if (task.assignees.length <= 1) throw conflict('A task needs at least one assignee. Reassign it or cancel it instead.');
+  const active = await activeAssigneeIds(prisma, task);
+  if (!active.has(userId) && !task.assignees.some((a) => a.userId === userId)) throw notFound('That person is not assigned to this task');
+  // A stale entry (their work was reassigned to someone else) can always be cleared; otherwise someone must remain.
+  if (active.has(userId) && active.size <= 1) throw conflict('A task needs at least one assignee. Reassign it or cancel it instead.');
   const remarks = cleanText(reason) || `Removed from the task by ${access.actor.name}`;
   return prisma.$transaction(async (tx) => {
     const open = await tx.taskInstance.findMany({ where: { taskId, assigneeId: userId, status: { in: OPEN_STATUSES } }, select: { id: true, status: true } });
@@ -115,9 +146,11 @@ export async function removeAssignee(access: Access, taskId: number, userId: num
       const r = await tx.taskInstance.updateMany({ where: { id: o.id, status: o.status }, data: { status: 'CANCELLED' } });
       if (r.count) await tx.statusHistory.create({ data: { instanceId: o.id, fromStatus: o.status, toStatus: 'CANCELLED', actorId: access.actor.id, remarks } });
     }
-    await tx.taskAssignee.delete({ where: { taskId_userId: { taskId, userId } } });
+    await tx.taskAssignee.deleteMany({ where: { taskId, userId } });
     if (userId !== access.actor.id)
       await notify(tx, [{ userId, type: 'CANCELLED', instanceId: open[0]?.id ?? null, dedupeKey: `unassigned:${taskId}:${userId}:${Date.now()}`, title: `Removed from: ${task.title}`, body: remarks }]);
+    const who = (await tx.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? 'Someone';
+    await tellTeam(tx, task, [...active].filter((u) => u !== userId), access.actor.id, `team-removed:${taskId}:${userId}:${Date.now()}`, `${access.actor.name} removed ${who} from this task.${reason ? ` ${remarks}` : ''}`);
     await audit(tx, access.actor.id, 'task.remove_assignee', 'Task', taskId, { userId, cancelled: open.length, reason: remarks }, ip);
     return { cancelled: open.length };
   });

@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import { AlertTriangle, CalendarDays, Clock, FileSpreadsheet, Gauge, ListChecks, Timer, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, qs } from '../lib/api';
+import { api, API_BASE, qs } from '../lib/api';
 import { addDays, fmtDay, todayKey } from '../lib/format';
 import type { Department, OrgUser, Project } from '../lib/types';
 import { CountUp } from './Motion';
@@ -58,7 +58,7 @@ export function TimeReport() {
   const depts = useQuery({ queryKey: ['departments'], queryFn: () => api<{ departments: Department[] }>('/org/departments'), staleTime: 300_000 });
   const d = q.data;
 
-  const download = () => { const a = document.createElement('a'); a.href = `/api/reports/time.xlsx${qs(params)}`; document.body.appendChild(a); a.click(); a.remove(); };
+  const download = () => { const a = document.createElement('a'); a.href = `${API_BASE}/reports/time.xlsx${qs(params)}`; document.body.appendChild(a); a.click(); a.remove(); };
 
   return (
     <div className="space-y-4 anim-in">
@@ -182,14 +182,14 @@ function Timesheet({ d: full }: { d: TimeData }) {
       <div ref={scroller} className="overflow-x-auto">
         <table className="text-sm">
           <thead><tr className="border-b border-line text-xs text-muted">
-            <th className="sticky left-0 z-[1] min-w-[12rem] bg-surface px-4 py-2 text-left font-medium">Person</th>
+            <th className="sticky left-0 z-[1] min-w-[12rem] bg-solid px-4 py-2 text-left font-medium">Person</th>
             {d.days.map((k) => { const wd = new Date(k + 'T00:00:00Z').getUTCDay(); return <th key={k} className={clsx('min-w-[3.4rem] px-1 py-2 text-center font-medium', (wd === 0 || wd === 6) && 'bg-surface-2/60')}><div>{fmtDay(k).split(' ')[0]}</div><div className="text-ink">{Number(k.slice(8))}</div></th>; })}
             <th className="px-3 py-2 text-right font-medium">Total</th>
           </tr></thead>
           <tbody>
             {d.timesheet.map((t) => (
               <tr key={t.user.id} className="border-b border-line">
-                <td className="sticky left-0 z-[1] bg-surface px-4 py-1.5 font-medium">{t.user.name}</td>
+                <td className="sticky left-0 z-[1] bg-solid px-4 py-1.5 font-medium">{t.user.name}</td>
                 {t.days.map((m, i) => {
                   const over = m > d.range.hoursPerDay * 60;
                   return <td key={i} title={m ? `${t.user.name} · ${fmtDay(d.days[i])}: ${fmtH(m / 60)}` : undefined} className="px-0.5 py-0.5">
@@ -200,7 +200,7 @@ function Timesheet({ d: full }: { d: TimeData }) {
                 <td className="px-3 text-right font-bold tabular-nums">{hrs(t.total / 60)}</td>
               </tr>
             ))}
-            <tr className="text-xs text-muted"><td className="sticky left-0 bg-surface px-4 py-2 font-semibold">All people</td>{dayTotals.map((m, i) => <td key={i} className="text-center font-semibold tabular-nums">{cell(m)}</td>)}<td className="px-3 text-right font-bold text-ink tabular-nums">{hrs(dayTotals.reduce((a, b) => a + b, 0) / 60)}</td></tr>
+            <tr className="text-xs text-muted"><td className="sticky left-0 bg-solid px-4 py-2 font-semibold">All people</td>{dayTotals.map((m, i) => <td key={i} className="text-center font-semibold tabular-nums">{cell(m)}</td>)}<td className="px-3 text-right font-bold text-ink tabular-nums">{hrs(dayTotals.reduce((a, b) => a + b, 0) / 60)}</td></tr>
           </tbody>
         </table>
       </div>

@@ -1,6 +1,6 @@
 import { FileSpreadsheet } from 'lucide-react';
 import { useState } from 'react';
-import { qs } from '../lib/api';
+import { API_BASE, qs } from '../lib/api';
 import { Button, useUi } from './ui';
 
 /** "Download" button for a Projects & Tasks view: exports exactly what the view shows, as Excel. */
@@ -10,7 +10,7 @@ export function ViewDownload({ view, params, label = 'Download', className }: { 
   const go = () => {
     setBusy(true);
     const a = document.createElement('a');
-    a.href = `/api/projects/view-export.xlsx${qs({ view, ...params })}`;
+    a.href = `${API_BASE}/projects/view-export.xlsx${qs({ view, ...params })}`;
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();

@@ -11,7 +11,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { addDays, ALL_DAY, dateKey, fmtDate, PRIORITY, STATUS_LABEL, todayKey } from '../lib/format';
 import { GROUP } from '../lib/projects';
-import type { Instance, Priority, ProjectTask, StatusGroup, TaskRelations } from '../lib/types';
+import { addPeopleExclude, isWaitingOnOthers, type Instance, type Priority, type ProjectTask, type StatusGroup, type TaskRelations } from '../lib/types';
 import { CompleteModal, useInstanceActions } from './instance-actions';
 import { MenuItem, MenuLabel, MenuSep, Popover } from './Popover';
 import { ReminderQuick } from './ReminderQuick';
@@ -55,7 +55,11 @@ export function StatusMenu({ t }: { t: ProjectTask }) {
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not change the status'),
   });
   const cur = currentTarget(t);
-  const g = GROUP[t.group];
+  // Submitted, but co-assignees are still working: this person is done; the task isn't under review yet.
+  const waiting = isWaitingOnOthers(t);
+  const g = GROUP[waiting ? 'DONE' : t.group];
+  const label = waiting ? 'Completed' : TARGETS.find((x) => x.id === cur)!.label;
+  const tip = waiting ? `Completed · waiting for ${t.waitingOn} other assignee${t.waitingOn === 1 ? '' : 's'} before review` : STATUS_LABEL[t.status];
   const choose = async (x: TargetId) => {
     const r = route(t, x);
     if (r.kind === 'complete') return setCompleting(t as unknown as Instance);
@@ -75,9 +79,9 @@ export function StatusMenu({ t }: { t: ProjectTask }) {
   return (
     <>
       <Popover label={`Change status of ${t.title}`} width={250} trigger={({ toggle, ref, open }) => (
-        <button ref={ref} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Status: ${g.label}. Change status`} title={STATUS_LABEL[t.status]} disabled={m.isPending}
+        <button ref={ref} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Status: ${label}. Change status`} title={tip} disabled={m.isPending}
           className={clsx('group/s inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-2 pr-1.5 text-xs font-medium ring-accent/40 transition hover:ring-2', g.cls)}>
-          <span className={clsx('size-1.5 rounded-full', g.dot)} aria-hidden />{TARGETS.find((x) => x.id === cur)!.label}{t.status === 'RETURNED' && ' · returned'}
+          <span className={clsx('size-1.5 rounded-full', g.dot)} aria-hidden />{label}{t.status === 'RETURNED' && ' · returned'}
           <ChevronDown className="size-3 opacity-50 group-hover/s:opacity-100" />
         </button>
       )}>
@@ -186,7 +190,7 @@ export function AssigneeMenu({ t }: { t: ProjectTask }) {
               <MenuSep />
               <MenuLabel>Add people</MenuLabel>
               <div className="space-y-2 px-1">
-                <UserPicker inline value={add} onChange={setAdd} exclude={r.assignees.map((a) => a.user.id)} placeholder="Search people…" projectId={r.project?.id} />
+                <UserPicker inline value={add} onChange={setAdd} exclude={addPeopleExclude(r)} placeholder="Search people…" projectId={r.project?.id} />
                 <Button size="sm" variant="primary" className="w-full" disabled={!add.length} loading={addM.isPending} onClick={() => addM.mutate()}>
                   <UserPlus className="size-4" />{add.length ? `Assign ${add.length} ${add.length === 1 ? 'person' : 'people'}` : 'Pick people above first'}
                 </Button>

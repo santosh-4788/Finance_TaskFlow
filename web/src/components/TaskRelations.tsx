@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowUpRight, Ban, BellRing, CheckCircle2, Circle, ListTree, Plus, Repeat, UserPlus, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Ban, BellRing, CheckCircle2, Circle, ListTree, Plus, Repeat, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { GROUP } from '../lib/projects';
 import { ReminderModal, reminderSummary } from './ReminderEditor';
 import { UserPicker } from './UserPicker';
@@ -10,14 +10,14 @@ import { Link } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ProjectIcon } from '../lib/projects';
-import type { Project, ProjectTask, TaskRef, TaskRelations as Rel } from '../lib/types';
+import { addPeopleExclude, type Project, type ProjectTask, type TaskRef, type TaskRelations as Rel } from '../lib/types';
 import { openNewTask } from './Layout';
 import { Select, useUi } from './ui';
 
 /** Project, parent, sub-tasks and "blocked by / is blocking" for the task behind an instance. */
-export function TaskRelations({ taskId, title = 'this task' }: { taskId: number; title?: string }) {
+export function TaskRelations({ taskId, title = 'this task', mainAssigneeId }: { taskId: number; title?: string; mainAssigneeId?: number }) {
   const qc = useQueryClient();
-  const { toast } = useUi();
+  const { toast, prompt } = useUi();
   const { canCreate } = useAuth();
   const [adding, setAdding] = useState(false);
   const [people, setPeople] = useState<number[]>([]);
@@ -36,6 +36,10 @@ export function TaskRelations({ taskId, title = 'this task' }: { taskId: number;
   const move = useMutation({ mutationFn: (projectId: number | null) => api(`/tasks/${taskId}/project`, { method: 'PUT', body: { projectId, parentId: null } }), onSuccess: () => { refresh(); toast.success('Project updated'); }, onError: onErr });
   const add = useMutation({ mutationFn: (blockedById: number) => api(`/tasks/${taskId}/dependencies`, { body: { blockedById } }), onSuccess: () => { setAdding(false); refresh(); toast.success('Dependency added'); }, onError: onErr });
   const addPeople = useMutation({ mutationFn: () => api(`/tasks/${taskId}/assignees`, { body: { userIds: people } }), onSuccess: () => { setPeople([]); setAddingPeople(false); refresh(); toast.success('Assignees added and notified'); }, onError: onErr });
+  const removePerson = useMutation({
+    mutationFn: ({ uid, reason }: { uid: number; reason: string }) => api(`/tasks/${taskId}/assignees/${uid}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' }),
+    onSuccess: () => { refresh(); toast.success('Removed from the task'); }, onError: onErr,
+  });
   const remove = useMutation({ mutationFn: (blockedById: number) => api(`/tasks/${taskId}/dependencies/${blockedById}`, { method: 'DELETE' }), onSuccess: () => { refresh(); toast.success('Dependency removed'); }, onError: onErr });
 
   if (!r) return null;
@@ -51,17 +55,34 @@ export function TaskRelations({ taskId, title = 'this task' }: { taskId: number;
           {r.canEdit && active && !addingPeople && <button className="ml-auto inline-flex items-center gap-0.5 text-accent hover:underline" onClick={() => setAddingPeople(true)}><UserPlus className="size-3.5" />Add people</button>}
         </div>
         <ul className="space-y-1">
-          {r.assignees.map((a) => (
-            <li key={a.user.id} className="flex items-center gap-2">
-              <Avatar name={a.user.name} size={22} /><span className="min-w-0 flex-1 truncate">{a.user.name}</span>
-              {a.overdue && <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-danger"><AlertTriangle className="size-3" />Overdue</span>}
-              {a.group && <span className={clsx('rounded-full px-2 py-0.5 text-[11px] font-medium', GROUP[a.group].cls)}>{GROUP[a.group].label}</span>}
-            </li>
-          ))}
+          {r.assignees.map((a) => {
+            // Per person: once they have submitted, their part is "Completed" (the task's own review comes after).
+            const g = a.group === 'REVIEW' ? 'DONE' : a.group;
+            // Only whoever manages the task removes people - and never the main assignee (the one shown as "Assigned to"
+            // for this task; reassign or cancel it instead).
+            const removable = r.canEdit && active && a.user.id !== mainAssigneeId && a.group !== 'CLOSED' && r.assignees.filter((x) => x.group !== 'CLOSED').length > 1;
+            return (
+              <li key={a.user.id} className="group/p flex items-center gap-2">
+                <Avatar name={a.user.name} size={22} /><span className="min-w-0 flex-1 truncate">{a.user.name}</span>
+                {a.overdue && <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-danger"><AlertTriangle className="size-3" />Overdue</span>}
+                {g && <span className={clsx('rounded-full px-2 py-0.5 text-[11px] font-medium', GROUP[g].cls)} title={a.group === 'REVIEW' ? 'Submitted - waiting for review' : undefined}>{a.group === 'REVIEW' ? 'Completed' : GROUP[g].label}</span>}
+                {removable && (
+                  <button type="button" aria-label={`Remove ${a.user.name} from this task`} title="Remove from task" disabled={removePerson.isPending}
+                    className="rounded p-0.5 text-muted hover:bg-danger-soft hover:text-danger"
+                    onClick={async () => {
+                      const why = await prompt({ title: `Remove ${a.user.name} from “${title}”?`, message: 'Their unfinished work on this task is cancelled and they are notified.', label: 'Reason (optional)', confirmLabel: 'Remove', danger: true });
+                      if (why !== null) removePerson.mutate({ uid: a.user.id, reason: why });
+                    }}>
+                    <UserMinus className="size-3.5" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {addingPeople && (
           <div className="mt-2 space-y-2 rounded-lg bg-surface-2/60 p-2">
-            <UserPicker value={people} onChange={setPeople} exclude={r.assignees.map((a) => a.user.id)} placeholder="Search people to add…" projectId={r.project?.id} />
+            <UserPicker value={people} onChange={setPeople} exclude={addPeopleExclude(r)} placeholder="Search people to add…" projectId={r.project?.id} />
             <div className="flex justify-end gap-2">
               <Button size="sm" onClick={() => { setAddingPeople(false); setPeople([]); }}>Cancel</Button>
               <Button size="sm" variant="primary" disabled={!people.length} loading={addPeople.isPending} onClick={() => addPeople.mutate()}>Assign</Button>

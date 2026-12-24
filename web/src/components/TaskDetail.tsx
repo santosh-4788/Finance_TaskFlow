@@ -3,9 +3,9 @@ import clsx from 'clsx';
 import { AlertTriangle, ArrowRight, CalendarClock, CheckCheck, Download, Paperclip, Repeat, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
+import { api, API_BASE, ApiError } from '../lib/api';
 import { fileSize, fmtDate, fmtDateTime, friendlyDue, PHASE_LABEL, PRIORITY, STATUS_CLS, STATUS_LABEL, timeAgo } from '../lib/format';
-import type { InstanceDetail, ProjectTask } from '../lib/types';
+import { isWaitingOnOthers, type InstanceDetail, type ProjectTask } from '../lib/types';
 import { ActionButtons, CompleteModal, EditModal, ReassignModal, useInstanceActions, useInvalidate } from './instance-actions';
 import { TaskRelations } from './TaskRelations';
 import { AddPeopleModal, ReminderLoader } from './TaskModals';
@@ -45,7 +45,7 @@ export function TaskDetail({ id, onClose }: { id: number; onClose: () => void })
   const [tab, setTab] = useState<'comments' | 'history'>('comments');
   const [addPeople, setAddPeople] = useState(false);
   const [reminders, setReminders] = useState(false);
-  const { canCreate } = useAuth();
+  const { canCreate, user } = useAuth();
   const { toast, confirm } = useUi();
   const qc = useQueryClient();
   const del = useMutation({
@@ -108,7 +108,15 @@ export function TaskDetail({ id, onClose }: { id: number; onClose: () => void })
             <b>Returned for correction.</b> {t.approvals.at(-1)?.remarks && <span>“{t.approvals.at(-1)!.remarks}”</span>}
           </div>
         )}
-        {t.status === 'PENDING_REVIEW' && <div className="rounded-xl bg-warn-soft p-3 text-sm text-warn">Submitted {timeAgo(t.completedAt!)} and waiting for review.</div>}
+        {t.status === 'PENDING_REVIEW' && (
+          <div className={clsx('rounded-xl p-3 text-sm', isWaitingOnOthers(t) ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>
+            {/* The submitter reads "Submitted…"; everyone else (assigner, reviewer) sees who submitted. */}
+            {t.assignee.id === user?.id ? 'Submitted' : <><b className="font-semibold">{t.assignee.name}</b> submitted</>} {timeAgo(t.completedAt!)}
+            {isWaitingOnOthers(t)
+              ? <> · waiting for {t.waitingOn} other assignee{t.waitingOn === 1 ? '' : 's'} to finish before it goes to review{t.peers?.length ? <> ({t.peers.filter((p) => !['PENDING_REVIEW', 'COMPLETED', 'APPROVED', 'DISPOSED'].includes(p.status)).map((p) => p.assignee.name).join(', ')})</> : null}.</>
+              : ' and waiting for review.'}
+          </div>
+        )}
         {t.status === 'SKIPPED' && <div className="rounded-xl bg-surface-2 p-3 text-sm">Skipped: {t.skipReason}</div>}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
@@ -124,7 +132,7 @@ export function TaskDetail({ id, onClose }: { id: number; onClose: () => void })
           {t.task.tags.length > 0 && <Meta label="Tags"><span className="flex flex-wrap gap-1">{t.task.tags.map((x) => <Badge key={x} className="bg-surface-2 text-muted">{x}</Badge>)}</span></Meta>}
         </dl>
 
-        <TaskRelations taskId={t.taskId} title={t.title} />
+        <TaskRelations taskId={t.taskId} title={t.title} mainAssigneeId={t.assignee.id} />
 
         {t.series && (
           <div className="flex items-center gap-3 rounded-xl border border-line p-3 text-sm">
@@ -190,11 +198,15 @@ export function TaskDetail({ id, onClose }: { id: number; onClose: () => void })
 function Attachments({ t }: { t: InstanceDetail }) {
   const task = t.attachments.filter((a) => a.kind === 'TASK');
   const evidence = t.attachments.filter((a) => a.kind === 'EVIDENCE');
+  // Several people's evidence (assigner's view of a multi-person task): label each file with its owner.
+  const showOwner = new Set(evidence.map((a) => a.owner?.id)).size > 1 || !!t.peers?.length;
   if (!t.attachments.length && !t.evidenceRequired) return null;
   const Row = ({ a }: { a: InstanceDetail['attachments'][number] }) => (
     <li>
-      <a href={`/api/attachments/${a.id}/download`} className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm hover:bg-line/60">
-        <Paperclip className="size-4 text-muted" /><span className="flex-1 truncate">{a.originalName}</span><span className="text-xs text-muted">{fileSize(a.size)}</span><Download className="size-4 text-muted" />
+      <a href={`${API_BASE}/attachments/${a.id}/download`} className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm hover:bg-line/60">
+        <Paperclip className="size-4 text-muted" /><span className="flex-1 truncate">{a.originalName}</span>
+        {showOwner && a.owner && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted">{a.owner.name}</span>}
+        <span className="text-xs text-muted">{fileSize(a.size)}</span><Download className="size-4 text-muted" />
       </a>
     </li>
   );
@@ -252,13 +264,25 @@ function Comments({ t, canComment }: { t: InstanceDetail; canComment: boolean })
 }
 
 function History({ t }: { t: InstanceDetail }) {
+  // This copy's history, plus (for whoever manages the task) what co-assignees did on their own copies - one timeline.
+  type Row = { key: string; kind: 'status' | 'comment'; for: { id: number; name: string } | null; from: string | null; to: string | null; remarks: string | null; actor: { id: number; name: string } | null; at: string };
+  const rows: Row[] = [
+    ...t.history.map((h) => ({ key: `o${h.id}`, kind: 'status' as const, for: t.teamActivity?.length ? t.assignee : null, from: h.from, to: h.to, remarks: h.remarks, actor: h.actor, at: h.at })),
+    ...(t.teamActivity ?? []).map((a) => ({ key: a.id, kind: a.kind, for: a.for, from: a.from, to: a.to, remarks: a.remarks, actor: a.actor, at: a.at })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <ol className="relative space-y-3 border-l border-line pl-4">
-      {[...t.history].reverse().map((h) => (
-        <li key={h.id} className="relative text-sm">
-          <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border-2 border-surface bg-accent" />
-          <div><b>{h.from && h.from === h.to ? 'Edited' : STATUS_LABEL[h.to]}</b>{h.actor && <span className="text-muted"> by {h.actor.name}</span>} <span className="text-xs text-muted">· {fmtDateTime(h.at)}</span></div>
-          {h.remarks && <p className="text-muted">{h.remarks}</p>}
+      {rows.map((h) => (
+        <li key={h.key} className="relative text-sm">
+          <span className={clsx('absolute -left-[21px] top-1.5 size-2.5 rounded-full border-2 border-surface', h.kind === 'comment' ? 'bg-muted' : 'bg-accent')} />
+          <div>
+            <b>{h.kind === 'comment' ? 'Comment' : h.from && h.from === h.to ? 'Edited' : STATUS_LABEL[h.to as keyof typeof STATUS_LABEL]}</b>
+            {h.actor && <span className="text-muted"> by {h.actor.name}</span>}
+            {/* Comments show only who wrote them - never who they were addressed to. */}
+            {h.kind !== 'comment' && h.for && h.for.id !== h.actor?.id && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">for {h.for.name}</span>}
+            {' '}<span className="text-xs text-muted">· {fmtDateTime(h.at)}</span>
+          </div>
+          {h.remarks && <p className="whitespace-pre-wrap break-words text-muted">{h.remarks}</p>}
         </li>
       ))}
       <li className="text-xs text-muted">Phase now: {PHASE_LABEL[t.phase]}</li>

@@ -371,18 +371,43 @@ export async function taskRelations(access: Access, taskId: number) {
   if (!t) throw notFound('Task not found');
   // Each assignee's current piece of work on this task (latest occurrence that has started, else the next one).
   const today = todayISO();
+  // The task's managers, and every person working on it, see the whole team (who else is on it and where they stand).
+  const isMember = t.assignees.some((a) => a.userId === access.actor.id)
+    || (await prisma.taskInstance.count({ where: { taskId, assigneeId: access.actor.id, status: { notIn: ['CANCELLED', 'SKIPPED'] } } })) > 0;
+  const canSeeAll = access.canManageTask(t) || isMember;
+  const teamWhere = canSeeAll ? {} : await access.visibleInstanceWhere();
   const work = await prisma.taskInstance.findMany({
-    where: { AND: [{ taskId }, await access.visibleInstanceWhere(), { OR: [{ seriesId: null }, { scheduledDate: { lte: today } }] }] },
+    where: { AND: [{ taskId }, teamWhere, { OR: [{ seriesId: null }, { scheduledDate: { lte: today } }] }] },
     orderBy: [{ scheduledDate: 'desc' }, { id: 'desc' }], distinct: ['assigneeId'], select: { id: true, assigneeId: true, status: true, dueAt: true },
   });
   const nextWork = t.series
-    ? await prisma.taskInstance.findMany({ where: { AND: [{ taskId, scheduledDate: { gt: today } }, await access.visibleInstanceWhere()] }, orderBy: [{ scheduledDate: 'asc' }], distinct: ['assigneeId'], select: { id: true, assigneeId: true, status: true, dueAt: true } })
+    ? await prisma.taskInstance.findMany({ where: { AND: [{ taskId, scheduledDate: { gt: today } }, teamWhere] }, orderBy: [{ scheduledDate: 'asc' }], distinct: ['assigneeId'], select: { id: true, assigneeId: true, status: true, dueAt: true } })
     : [];
-  const canSeeAll = access.canManageTask(t);
-  const assignees = t.assignees
-    .filter((a) => canSeeAll || a.userId === access.actor.id || work.some((w) => w.assigneeId === a.userId))
+  // One-time task: the people actually holding its work (reassignment moves a copy to someone else), each with their
+  // live copy - not the stored list, which could still name someone whose work was reassigned away.
+  let people: { user: { id: number; name: string } }[] = t.assignees;
+  if (t.type === 'ONE_TIME') {
+    const all = await prisma.taskInstance.findMany({
+      where: { AND: [{ taskId, seriesId: null }, teamWhere] },
+      orderBy: { id: 'asc' }, select: { id: true, assigneeId: true, status: true, dueAt: true, assignee: { select: { id: true, name: true } } },
+    });
+    const live = all.filter((i) => i.status !== 'CANCELLED' && i.status !== 'SKIPPED');
+    const pick = new Map<number, (typeof all)[number]>();
+    for (const i of live) if (!pick.has(i.assigneeId)) pick.set(i.assigneeId, i); // first live copy per person
+    // Listed people whose only work was cancelled still show (as cancelled); stale entries with no work at all don't.
+    for (const a of t.assignees) {
+      if (pick.has(a.userId)) continue;
+      const last = [...all].reverse().find((i) => i.assigneeId === a.userId);
+      if (last) pick.set(a.userId, last);
+    }
+    work.length = 0;
+    work.push(...[...pick.values()].map(({ id, assigneeId, status, dueAt }) => ({ id, assigneeId, status, dueAt })));
+    people = [...pick.values()].map((i) => ({ user: i.assignee }));
+  }
+  const assignees = people
+    .filter((a) => canSeeAll || a.user.id === access.actor.id || work.some((w) => w.assigneeId === a.user.id))
     .map((a) => {
-      const w = work.find((x) => x.assigneeId === a.userId) ?? nextWork.find((x) => x.assigneeId === a.userId);
+      const w = work.find((x) => x.assigneeId === a.user.id) ?? nextWork.find((x) => x.assigneeId === a.user.id);
       return { user: a.user, instanceId: w?.id ?? null, status: w?.status ?? null, group: w ? statusGroup(w.status) : null, overdue: !!w && OPEN_STATUSES.includes(w.status) && w.dueAt < new Date() };
     });
   const subs = await prisma.task.findMany({ where: { AND: [{ parentId: taskId }, visibleTaskWhere(access)] }, select: { id: true, title: true }, orderBy: { id: 'asc' } });
@@ -401,6 +426,7 @@ export async function taskRelations(access: Access, taskId: number) {
     type: t.type,
     state: t.state,
     assignmentMode: t.assignmentMode,
+    createdById: t.createdById,
     assignees,
     reminders: t.reminders,
     recurrence: t.series ? { description: describeRule(ruleOf(t.series)), startTime: t.series.startTime, endTime: t.series.endTime, status: t.series.status, seriesId: t.series.id, endDate: t.series.endDate } : null,

@@ -11,7 +11,7 @@ import { editInstance } from '../services/tasks';
 import { setPriority, setStatus } from '../services/quickEdit';
 import { STATUS_TARGETS } from '../services/workflow';
 import { addChecklistItem, deleteChecklistItem, deleteTime, getWorklog, logTime, updateChecklistItem } from '../services/worklog';
-import { addComment, availableActions, instanceInclude, OPEN_STATUSES, performAction, serializeInstance, type ActionName } from '../services/workflow';
+import { addComment, availableActions, instanceInclude, OPEN_STATUSES, peersLoader, performAction, serializeInstance, type ActionName } from '../services/workflow';
 
 export const instancesRouter = Router();
 
@@ -77,13 +77,53 @@ instancesRouter.get(
     reassignments.forEach((r) => [r.fromUserId, r.toUserId, r.byUserId].forEach((x) => ids.add(x)));
     const names = new Map((await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
     const n = (x: number) => ({ id: x, name: names.get(x) ?? 'Unknown' });
+    // Multi-person one-time task: co-assignees and status of everyone (members see the team; only whoever manages
+    // the task also gets everybody's completion evidence).
+    const peerInfo = (await peersLoader(req.access!, [row]))(row);
+    const manager = req.access!.authoritySync(row) || req.access!.reviewSync(row);
+    const peerIds = manager ? peerInfo.peers.map((p) => p.id) : [];
+    const peerEvidence = peerIds.length
+      ? await prisma.attachment.findMany({ where: { instanceId: { in: peerIds }, kind: 'EVIDENCE' }, select: { id: true, kind: true, originalName: true, size: true, mimeType: true, createdAt: true, uploadedById: true, instanceId: true }, orderBy: { id: 'asc' } })
+      : [];
+    const ownerOf = (iid: number) => peerInfo.peers.find((p) => p.id === iid)?.assignee ?? null;
+    // Task given to several people: every one of them (and the assigner) reads the whole conversation and the same
+    // activity history - comments, status changes, people added / removed - not just what happened on their own copy.
+    const coCopies = row.sharedGroup
+      ? siblings.map((s) => ({ id: s.id, assignee: s.assignee }))
+      : row.seriesId == null
+        ? await prisma.taskInstance.findMany({ where: { taskId: row.taskId, seriesId: null, id: { not: iid } }, select: { id: true, assignee: { select: { id: true, name: true } } } })
+        : [];
+    const coIds = coCopies.map((c) => c.id);
+    const [coComments, peerHistory] = coIds.length
+      ? await Promise.all([
+          prisma.comment.findMany({ where: { instanceId: { in: coIds } }, include: { author: { select: { id: true, name: true } } }, orderBy: { id: 'asc' } }),
+          prisma.statusHistory.findMany({ where: { instanceId: { in: coIds } }, include: { actor: { select: { id: true, name: true } } }, orderBy: { id: 'asc' } }),
+        ])
+      : [[], []];
+    const copyOwner = (x: number) => coCopies.find((c) => c.id === x)?.assignee ?? null;
+    const allComments = [
+      // Only the sender is shown with a comment - never whose copy it was posted on (who it was addressed to).
+      ...comments.map((c) => ({ id: c.id, kind: c.kind, body: c.body, author: c.author, at: c.createdAt, for: null })),
+      ...coComments.map((c) => ({ id: c.id, kind: c.kind, body: c.body, author: c.author, at: c.createdAt, for: null })),
+    ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.id - b.id);
+    // Completion evidence of every assignee (theirs first), each labelled with whose copy it belongs to.
+    const me = { id: row.assignee.id, name: row.assignee.name };
+    const allAttachments = [
+      ...attachments.map((a) => ({ ...a, owner: a.kind === 'EVIDENCE' ? me : null })),
+      ...peerEvidence.map(({ instanceId, ...a }) => ({ ...a, owner: instanceId != null ? ownerOf(instanceId) : null })),
+    ];
     res.json({
       instance: {
         ...serializeInstance(row),
+        ...peerInfo,
+        teamActivity: [
+          ...peerHistory.map((h) => ({ id: `h${h.id}`, kind: 'status' as const, instanceId: h.instanceId, for: copyOwner(h.instanceId), from: h.fromStatus, to: h.toStatus, remarks: h.remarks, actor: h.actor, at: h.createdAt })),
+          ...(coIds.length ? allComments : []).map((c) => ({ id: `c${c.id}`, kind: 'comment' as const, instanceId: 0, for: c.for, from: null, to: null, remarks: c.body, actor: c.author, at: c.at })),
+        ],
         actions: await availableActions(req.access!, row),
         history: history.map((h) => ({ id: h.id, from: h.fromStatus, to: h.toStatus, remarks: h.remarks, actor: h.actor, at: h.createdAt })),
-        comments: comments.map((c) => ({ id: c.id, kind: c.kind, body: c.body, author: c.author, at: c.createdAt })),
-        attachments,
+        comments: allComments,
+        attachments: allAttachments,
         approvals: approvals.map((a) => ({ id: a.id, decision: a.decision, remarks: a.remarks, reviewer: n(a.reviewerId), at: a.createdAt })),
         disposal: disposal ? { by: n(disposal.disposedById), remarks: disposal.remarks, at: disposal.createdAt } : null,
         reassignments: reassignments.map((r) => ({ id: r.id, from: n(r.fromUserId), to: n(r.toUserId), by: n(r.byUserId), reason: r.reason, at: r.createdAt })),

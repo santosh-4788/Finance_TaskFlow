@@ -54,8 +54,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: async (email, password) => apply((await api<{ user: Me }>('/auth/login', { body: { email, password } })).user),
       signOut: async () => {
         await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
-        apply(null);
         qc.clear();
+        try { sessionStorage.clear(); } catch { /* storage blocked */ }
+        // Full reload of the bare login page: nothing of the old session survives in memory, and the page the person
+        // was on is not remembered - the next sign-in always starts on the default landing page.
+        window.location.replace(`${import.meta.env.BASE_URL}login`);
       },
       isSuper: user?.role === 'SUPER_ADMIN',
       isSupervisor: !!user && (user.role !== 'EMPLOYEE' || user.canAssign),

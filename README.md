@@ -1,4 +1,4 @@
-# TaskFlow
+# OneTask
 
 An internal, hierarchy-aware task management web app inspired by the simplicity of Microsoft To Do.
 Managers assign tasks down the reporting line; assignees start, complete and submit them; managers review,
@@ -189,3 +189,20 @@ Docker is not required; if you prefer containers, run `node dist/index.js` in a 
 * File uploads are stored on local disk (extension allow-list, random names, forced download). There is no virus scanning – add one if your policy requires it.
 * The in-process scheduler is fine for a single server; for very large installations run the jobs from a dedicated worker (`ENABLE_SCHEDULER=false` on the web nodes).
 * No self-service password reset (no e-mail dependency assumed): administrators reset passwords in Settings → Users.
+
+## Chat and calls
+
+One-to-one and group chat with files, reactions, mentions, scheduled messages, search, presence and quiet hours, plus audio and video
+calls. Server code: `server/src/services/chat`, `server/src/routes/chat.ts`; screens: `web/src/chat`. Chat is off until it is set up:
+
+1. Run `server/sql/TaskFlow_MSSQL_04_Chat.sql`, then `server/sql/OneTask_MSSQL_05_ChatAccess.sql` on the database (add 14 tables, change nothing
+   else, safe to run again).
+2. In `server/.env`: `CHAT_ENABLED=true` and `CHAT_FILES_DIR` (a folder outside the website). Files are checked and scanned by
+   Windows Defender before anyone can open them.
+3. For calls: `LIVEKIT_URL`, `LIVEKIT_PUBLIC_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` of a LiveKit server. Without them chat works
+   and the call buttons are hidden. `LIVEKIT_PUBLIC_URL` may be a path on the same site.
+4. `npm ci` in `server`, build both parts, restart the API.
+5. Give people access: Settings > People > the row's menu > Give chat access (Super Administrators only). Without it a person has no Chat menu.
+
+IIS needs the WebSocket Protocol feature for live updates (`/onetask/api/chat/ws`). Chat tests only run against a database made for
+testing: `CHAT_TESTS=isolated CHAT_ENABLED=true npx vitest run tests/chat.test.ts`.

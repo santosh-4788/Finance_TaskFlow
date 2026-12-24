@@ -78,7 +78,7 @@ const taskRow = (t: Row, now: Date) => [
 
 export async function exportProjectView(access: Access, q: ViewExportQuery, now = new Date()) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'TaskFlow';
+  wb.creator = 'OneTask';
   const projectName = q.projectId ? (await listProjects(access, { includeArchived: true }, now)).find((p) => p.id === q.projectId)?.name : undefined;
   const scope = projectName ?? 'All projects';
   const stamp = DateTime.fromJSDate(now, { zone: orgTz() });
@@ -176,5 +176,5 @@ export async function exportProjectView(access: Access, q: ViewExportQuery, now 
     }
   }
   const slug = (projectName ?? 'all-projects').replace(/[^\w-]+/g, '-').toLowerCase();
-  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `taskflow-${q.view}-${slug}-${stamp.toFormat('yyyy-LL-dd')}.xlsx` };
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `onetask-${q.view}-${slug}-${stamp.toFormat('yyyy-LL-dd')}.xlsx` };
 }

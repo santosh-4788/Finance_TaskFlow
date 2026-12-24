@@ -7,7 +7,7 @@
    Requires database compatibility level 130 or higher (SQL Server 2016+) for OPENJSON.
    ===================================================================================================== */
 
-USE [TaskFlow];
+USE [OneTask];
 GO
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;

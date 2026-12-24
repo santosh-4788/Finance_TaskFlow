@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Empty, ErrorBox, Input, Pagination, Select, Spinner, Tabs } from '../components/ui';
 import { TimeReport } from '../components/TimeReport';
-import { api, qs } from '../lib/api';
+import { api, API_BASE, qs } from '../lib/api';
 import { fmtDate, PRIORITY, STATUS_CLS, STATUS_LABEL } from '../lib/format';
 import type { Department, Instance, OrgUser, Paged } from '../lib/types';
 
@@ -23,8 +23,8 @@ function TasksReport() {
     <div className="space-y-4 anim-in">
       <div className="flex flex-wrap items-center gap-2">
         <p className="flex-1 text-sm text-muted">Every task you’re responsible for, exportable with the filters below.</p>
-        <a href={`/api/reports/export.csv${exportQs}`} download><Button><Download className="size-4" />CSV</Button></a>
-        <a href={`/api/reports/export.xlsx${exportQs}`} download><Button variant="primary"><Download className="size-4" />Excel</Button></a>
+        <a href={`${API_BASE}/reports/export.csv${exportQs}`} download><Button><Download className="size-4" />CSV</Button></a>
+        <a href={`${API_BASE}/reports/export.xlsx${exportQs}`} download><Button variant="primary"><Download className="size-4" />Excel</Button></a>
       </div>
       <Card>
         <div className="grid grid-cols-2 gap-2 p-4 md:grid-cols-4">

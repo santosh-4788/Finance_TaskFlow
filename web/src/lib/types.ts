@@ -53,12 +53,20 @@ export interface Instance {
   };
   series: { id: number; frequency: string; interval: number; status: string; startTime: string; endTime: string } | null;
   actions: string[];
+  /** Multi-person one-time task: co-assignees still working (submitted copies wait for them before review). */
+  waitingOn?: number;
+  /** The other people's copies of the same task (only for people who manage it). */
+  peers?: { id: number; status: Status; completedAt: string | null; assignee: UserLite }[];
 }
+/** A submitted copy whose co-assignees are still working: the person is done, the task is not under review yet. */
+export const isWaitingOnOthers = (t: Pick<Instance, 'status' | 'waitingOn'>) => t.status === 'PENDING_REVIEW' && (t.waitingOn ?? 0) > 0;
 
 export interface InstanceDetail extends Instance {
   history: { id: number; from: Status | null; to: Status; remarks: string | null; actor: UserLite | null; at: string }[];
-  comments: { id: number; kind: 'COMMENT' | 'CLARIFICATION' | 'BLOCKER'; body: string; author: UserLite; at: string }[];
-  attachments: { id: number; kind: 'TASK' | 'EVIDENCE'; originalName: string; size: number; createdAt: string }[];
+  /** Multi-person task: everyone's comments; `for` = whose task the comment was posted on. */
+  comments: { id: number; kind: 'COMMENT' | 'CLARIFICATION' | 'BLOCKER'; body: string; author: UserLite; at: string; for?: UserLite | null }[];
+  /** `owner`: whose completion evidence it is (the assigner also sees every co-assignee's evidence). */
+  attachments: { id: number; kind: 'TASK' | 'EVIDENCE'; originalName: string; size: number; createdAt: string; owner?: UserLite | null }[];
   approvals: { id: number; decision: 'APPROVED' | 'REJECTED' | 'RETURNED'; remarks: string | null; reviewer: UserLite; at: string }[];
   disposal: { by: UserLite; remarks: string | null; at: string } | null;
   reassignments: { id: number; from: UserLite; to: UserLite; by: UserLite; reason: string | null; at: string }[];
@@ -66,6 +74,8 @@ export interface InstanceDetail extends Instance {
   checklist: ChecklistItem[];
   timeEntries: TimeEntry[];
   timeSpentMinutes: number;
+  /** What the co-assignees did on their own copies (people who manage the task only). */
+  teamActivity?: { id: string; kind: 'status' | 'comment'; instanceId: number; for: UserLite | null; from: Status | null; to: Status | null; remarks: string | null; actor: UserLite | null; at: string }[];
 }
 export interface ChecklistItem { id: number; text: string; done: boolean; doneAt: string | null; position: number }
 export interface TimeEntry { id: number; minutes: number; note: string; loggedOn: string; user: UserLite; createdAt: string }
@@ -73,10 +83,12 @@ export interface Worklog { checklist: ChecklistItem[]; timeEntries: TimeEntry[];
 
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; pages: number }
 
-export interface Notification { id: number; type: string; title: string; body: string; instanceId: number | null; readAt: string | null; createdAt: string }
+export interface Notification { id: number; type: string; title: string; body: string; instanceId: number | null; /** In-app page to open instead of a task (chat). */ link?: string | null; readAt: string | null; createdAt: string }
 
 export interface OrgUser {
   id: number; name: string; email: string; role: Role; isActive: boolean; departmentId: number | null; teamId: number | null; managerId: number | null;
+  /** Only sent to Super Administrators, and only while chat is switched on. */
+  canChat?: boolean;
   canAssign: boolean; canAssignCrossDept: boolean; mustChangePassword: boolean; lastLoginAt: string | null; employeeCode?: string | null; designation?: string | null;
   department: { id: number; name: string } | null; team: { id: number; name: string } | null; manager: UserLite | null;
 }
@@ -143,6 +155,8 @@ export interface TaskRelations {
   taskId: number; project: ProjectLite | null; parent: { id: number; title: string } | null; subtasks: { id: number; title: string; code: string; done: boolean }[];
   blockedBy: TaskRef[]; blocking: TaskRef[]; blocked: boolean; canEdit: boolean;
   canEditReminders: boolean; type: 'ONE_TIME' | 'RECURRING'; state: 'DRAFT' | 'ACTIVE' | 'CANCELLED'; assignmentMode: 'INDEPENDENT' | 'SHARED';
+  /** The assigner - never offered in "Add people". */
+  createdById?: number;
   assignees: TaskAssigneeState[]; reminders: Partial<Reminders>;
   recurrence: { description: string; startTime: string; endTime: string; status: string; seriesId: number; endDate: string | null } | null;
 }
@@ -152,3 +166,5 @@ export interface ProjectInsights {
   delay: { team: string; avgDelayDays: number; late: number; total: number }[];
   load: { user: UserLite; team: string; open: number; inProgress: number; review: number; overdue: number; high: number }[];
 }
+/** People not offered in "Add people": everyone already on the task, and the assigner (they hand the work out). */
+export const addPeopleExclude = (r: Pick<TaskRelations, 'assignees' | 'createdById'>) => [...r.assignees.map((a) => a.user.id), ...(r.createdById ? [r.createdById] : [])];

@@ -29,6 +29,7 @@
   --gold: #9a7b1c;
   --mint: #16a34a;
   --surface-solid: #ffffff;
+  --accent-fill: var(--accent); /* behind white text (chat) */
   --ok-ink: #ffffff;
   --danger-ink: #ffffff;
 }
@@ -61,6 +62,7 @@
   --gold: #e1c77a;
   --mint: #5ee39a;
   --surface-solid: #123f3a;
+  --accent-fill: color-mix(in srgb, var(--accent) 45%, #0b2540);
 }
 
 @theme inline {
@@ -84,6 +86,25 @@
   --color-gold: var(--gold);
   --color-mint: var(--mint);
   --color-solid: var(--surface-solid);
+  /* Names used by the chat screens (src/chat). */
+  --color-brand-50: var(--accent-soft);
+  --color-brand-100: color-mix(in srgb, var(--accent) 22%, transparent);
+  --color-brand-500: var(--accent-fill);
+  --color-brand-600: var(--accent);
+  --color-brand-700: var(--accent);
+  --color-brand-800: color-mix(in srgb, var(--accent-fill) 85%, #000);
+  --color-navy-900: var(--text);
+  --color-navy-950: #000;
+  --color-ink-secondary: var(--muted);
+  --color-ink-muted: var(--muted);
+  --color-surface-muted: var(--surface-2);
+  --color-line-strong: var(--muted);
+  --color-success: var(--ok);
+  --color-warning: var(--warn);
+  --color-warning-soft: var(--warn-soft);
+  --color-warning-ink: var(--warn);
+  --shadow-overlay: var(--shadow-pop);
+  --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -432,10 +453,18 @@ html[data-palette="mac"].dark select option { background: #2c2c2e; color: #f5f5f
 /* ---------- Phones and tablets (Android + iOS) ---------- */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
-/* Notch / rounded corners / home indicator (index.html uses viewport-fit=cover). */
-.safe-x { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-.safe-t { padding-top: env(safe-area-inset-top); }
-.safe-b { padding-bottom: env(safe-area-inset-bottom); }
+/* Notch / rounded corners / home indicator (index.html uses viewport-fit=cover).
+   Only when installed to the home screen (standalone): in a browser tab Safari's own address bar and toolbar
+   already cover those areas, and padding them again left an empty gap at the top and a dark band at the bottom. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .safe-x { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .safe-t { padding-top: env(safe-area-inset-top); }
+  .safe-b { padding-bottom: env(safe-area-inset-bottom); }
+}
+@media (display-mode: standalone) and (max-width: 1023px), (display-mode: fullscreen) and (max-width: 1023px) {
+  .drawer-safe { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); }
+  .panel-safe { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+}
 @media (max-width: 1023px) {
   /* iOS Safari zooms the page when a field under 16px gets focus - keep fields at 16px on phones/tablets. */
   @supports (-webkit-touch-callout: none) {

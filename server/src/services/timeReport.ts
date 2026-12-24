@@ -140,7 +140,7 @@ function sheet(wb: ExcelJS.Workbook, name: string, title: string, cols: { header
 export async function timeReportWorkbook(access: Access, q: TimeQuery) {
   const r = await timeReport(access, q);
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'TaskFlow';
+  wb.creator = 'OneTask';
   const period = `${DateTime.fromISO(r.range.from).toFormat('dd LLL yyyy')} – ${DateTime.fromISO(r.range.to).toFormat('dd LLL yyyy')} (${r.range.workdays} working days × ${r.range.hoursPerDay} h)`;
   const HRS = '0.00';
   sheet(wb, 'Working hours', `Working hours by person · ${period}`, [
@@ -171,5 +171,5 @@ export async function timeReportWorkbook(access: Access, q: TimeQuery) {
   ], [...r.entries].reverse().map((e) => [e.date, e.user, e.code, e.task, e.project ?? '', e.hours, e.note]));
 
   const stamp = DateTime.now().setZone(orgTz()).toFormat('yyyy-LL-dd');
-  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `taskflow-time-${r.range.from}-to-${r.range.to}-${stamp}.xlsx` };
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `onetask-time-${r.range.from}-to-${r.range.to}-${stamp}.xlsx` };
 }

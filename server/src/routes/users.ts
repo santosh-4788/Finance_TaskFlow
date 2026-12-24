@@ -11,10 +11,19 @@ import { ah, badRequest, conflict, forbidden, HttpError, notFound } from '../lib
 import { cleanText } from '../lib/html';
 import { id, optId, parse, password } from '../lib/validate';
 import { ancestorIds, buildTree, descendantIds, wouldCreateCycle } from '../services/hierarchy';
+import { isHiddenFrom } from '../services/hiddenAccounts';
+import { kick } from '../services/chat/hub';
+import { chatUserIds, setChatAccess } from '../services/chatAccess';
+import { config } from '../lib/config';
 import { notify } from '../services/notifications';
 import { OPEN_STATUSES } from '../services/workflow';
 
 export const usersRouter = Router();
+
+// A confidential administrator account cannot be looked up, edited, reset or deactivated by anyone else.
+usersRouter.param('id', (req, _res, next, raw) => {
+  isHiddenFrom(Number(raw), req.user!.id).then((h) => next(h ? notFound('User not found') : undefined), next);
+});
 
 const userSelect = {
   id: true, name: true, email: true, role: true, isActive: true, departmentId: true, teamId: true, managerId: true,
@@ -38,7 +47,10 @@ usersRouter.get(
     if (q.q) where.OR = [{ name: { contains: q.q, ...ci } }, { email: { contains: q.q, ...ci } }, { employeeCode: { contains: q.q } }];
     if (q.departmentId) where.departmentId = q.departmentId;
     if (q.active) where.isActive = q.active === 'true';
-    res.json({ users: await prisma.user.findMany({ where, select: userSelect, orderBy: { name: 'asc' }, take: 1000 }) });
+    const users = await prisma.user.findMany({ where, select: userSelect, orderBy: { name: 'asc' }, take: 1000 });
+    if (!a.isSuper || !config.chatEnabled) return res.json({ users });
+    const chat = await chatUserIds();
+    res.json({ users: users.map((u) => ({ ...u, canChat: chat.has(u.id) })) });
   }),
 );
 
@@ -53,10 +65,38 @@ usersRouter.get(
   ah(async (req, res) => {
     const a = req.access!;
     const all = await prisma.user.findMany({ select: { id: true, name: true, email: true, role: true, isActive: true, departmentId: true, managerId: true }, orderBy: { name: 'asc' } });
-    if (a.isSuper) return res.json({ tree: buildTree(all) });
+    // T1 = Team Manager (manager / admin role, or owns a project), T2 = Team Leader (leads a project), T3 = Team Member.
+    const [owners, leads] = await Promise.all([
+      prisma.project.findMany({ select: { ownerId: true } }),
+      prisma.projectMember.findMany({ where: { role: 'LEAD' }, select: { userId: true } }),
+    ]);
+    const ownerIds = new Set(owners.map((p) => p.ownerId));
+    const leadIds = new Set(leads.map((l) => l.userId));
+    const levelOf = (u: { id: number; role: string }) => (u.role !== 'EMPLOYEE' || ownerIds.has(u.id) ? 'T1' : leadIds.has(u.id) ? 'T2' : 'T3');
+    const level = new Map(all.map((u) => [u.id, levelOf(u)]));
+    type Node = ReturnType<typeof buildTree>[number] & { level?: string; children: Node[] };
+    // Each Team Manager lists their Team Leaders first, then Team Members.
+    const decorate = (nodes: Node[]): Node[] =>
+      nodes
+        .map((n) => ({ ...n, level: level.get(n.id), children: decorate(n.children) }))
+        .sort((x, y) => (x.level ?? '').localeCompare(y.level ?? '') || x.name.localeCompare(y.name));
+    // Project-wise hierarchy: levels are per project - the same person can lead one project (T2) and be a member (T3)
+    // under another Team Leader elsewhere. Super admin: every project; others: the projects they own or lead.
+    const projectRows = await prisma.project.findMany({
+      where: { archived: false, ...(a.isSuper ? {} : { id: { in: a.managedProjectIds() } }) },
+      select: { id: true, name: true, icon: true, color: true, owner: { select: { id: true, name: true } }, members: { select: { role: true, user: { select: { id: true, name: true, isActive: true } } } } },
+      orderBy: { name: 'asc' },
+    });
+    const byName = (x: { name: string }, y: { name: string }) => x.name.localeCompare(y.name);
+    const projects = projectRows.map((p) => ({
+      id: p.id, name: p.name, icon: p.icon, color: p.color, owner: p.owner,
+      leads: p.members.filter((m) => m.role === 'LEAD' && m.user.isActive).map((m) => ({ id: m.user.id, name: m.user.name })).sort(byName),
+      members: p.members.filter((m) => m.role === 'MEMBER' && m.user.isActive).map((m) => ({ id: m.user.id, name: m.user.name })).sort(byName),
+    }));
+    if (a.isSuper) return res.json({ tree: decorate(buildTree(all)), projects });
     const allowed = new Set([a.actor.id, ...(await a.descendants())]);
     const sub = all.filter((u) => allowed.has(u.id)).map((u) => (u.id === a.actor.id ? { ...u, managerId: null } : u));
-    res.json({ tree: buildTree(sub) });
+    res.json({ tree: decorate(buildTree(sub)), projects });
   }),
 );
 
@@ -71,6 +111,7 @@ const userBody = z.object({
   managerId: optId,
   canAssign: z.boolean().optional(),
   canAssignCrossDept: z.boolean().optional(),
+  canChat: z.boolean().optional(),
   employeeCode: z.string().trim().regex(/^[A-Za-z0-9_-]{1,30}$/, 'Employee code: letters, digits, - or _ only').nullable().optional(),
   designation: z.string().trim().max(100).nullable().optional(),
 });
@@ -113,7 +154,8 @@ usersRouter.post(
         },
         select: userSelect,
       });
-      await audit(tx, req.user!.id, 'user.create', 'User', u.id, { email, role: b.role, managerId: b.managerId ?? null }, req.ip);
+      if (b.canChat) await setChatAccess(tx, u.id, true, req.user!.id);
+      await audit(tx, req.user!.id, 'user.create', 'User', u.id, { email, role: b.role, managerId: b.managerId ?? null, canChat: !!b.canChat }, req.ip);
       return u;
     });
     res.status(201).json({ user: created });
@@ -182,9 +224,11 @@ usersRouter.patch(
         ...(fields.designation !== undefined ? { designation: fields.designation ? cleanText(fields.designation) : null } : {}),
       };
       const updated = await tx.user.update({ where: { id: uid }, data, select: userSelect });
+      if (b.canChat !== undefined) await setChatAccess(tx, uid, b.canChat, req.user!.id);
       await audit(tx, req.user!.id, managerChanging ? 'user.change_manager' : 'user.update', 'User', uid, { changes: fields, from: { managerId: cur.managerId, role: cur.role }, impact }, req.ip);
       return updated;
     });
+    if (b.canChat === false) kick(uid);
     res.json({ user: out });
   }),
 );

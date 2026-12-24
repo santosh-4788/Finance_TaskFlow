@@ -64,9 +64,14 @@ export async function availableActions(access: Access, i: InstanceRow): Promise<
   if (reviewer && i.status === 'PENDING_REVIEW') a.push('approve', 'return');
   if (reviewer && (i.status === 'COMPLETED' || i.status === 'APPROVED')) a.push('dispose', 'reopen');
   if (authority && OPEN_STATUSES.includes(i.status)) a.push('reassign', 'edit');
+  else if (isAssignee && OPEN_STATUSES.includes(i.status) && (await access.canDelegate(i))) a.push('reassign'); // pass received work on
   if (authority && i.seriesId && OPEN_STATUSES.includes(i.status)) a.push('skip');
   if (authority && !TERMINAL_STATUSES.includes(i.status)) a.push('cancel');
   if (access.canDeleteTask(i.task)) a.push('delete');
+  else if (isAssignee && access.isManagerRole && i.task.state !== 'DRAFT') {
+    const assignees = await prisma.taskAssignee.findMany({ where: { taskId: i.taskId }, select: { userId: true } });
+    if (access.canDeleteTask({ ...i.task, assignees })) a.push('delete');
+  }
   if (i.status !== 'DISPOSED' && i.status !== 'CANCELLED' && i.status !== 'SKIPPED') a.push('comment');
   // Quick edits (table cells): priority + reminders for assignee and assigner; adding people for the assigner;
   // and the statuses this person may move the item to directly ("to:TODO", "to:DONE", ...).
@@ -84,6 +89,13 @@ export type StatusTarget = (typeof STATUS_TARGETS)[number];
 /** Statuses this actor may set directly. Assigner / Super Admin: any (manager override). Assignee: start, or back to "To do". */
 export function allowedTargets(i: { status: InstanceStatus; assigneeId: number; task: { createdById: number; projectId?: number | null } }, access: Access): StatusTarget[] {
   if (TERMINAL_STATUSES.includes(i.status)) return [];
+  // A Manager/Admin's own received work (#14260) still goes through review: normal assignee moves, plus cancel.
+  const ownReceived = access.receivedByManager(i) && !access.authoritySync(i, false);
+  if (ownReceived) {
+    if (i.status === 'ASSIGNED' || i.status === 'RETURNED' || i.status === 'REOPENED') return ['IN_PROGRESS', 'CANCELLED'];
+    if (i.status === 'IN_PROGRESS') return ['TODO', 'CANCELLED'];
+    return i.status === 'PENDING_REVIEW' ? ['CANCELLED'] : [];
+  }
   if (access.authoritySync(i)) {
     const out: StatusTarget[] = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE', 'CANCELLED'];
     if (i.status === 'COMPLETED' || i.status === 'APPROVED') out.push('ARCHIVED');
@@ -131,6 +143,43 @@ export function serializeInstance(i: InstanceRow, now = new Date()) {
   };
 }
 
+/**
+ * Co-assignees of one-time tasks given to several people (batch, one query). For each row: how many of the others are
+ * still working (`waitingOn`) and - for people who manage the task - who they are and where they stand (`peers`).
+ */
+export async function peersLoader(access: Access, rows: { id: number; taskId: number; seriesId: number | null; scheduledDate?: string | null; sharedGroup: string | null; assigneeId: number; task: { createdById: number; projectId: number | null } }[]) {
+  const taskIds = [...new Set(rows.filter((r) => r.seriesId == null && !r.sharedGroup).map((r) => r.taskId))];
+  const all = taskIds.length
+    ? await prisma.taskInstance.findMany({
+        where: { taskId: { in: taskIds }, seriesId: null, status: { notIn: ['CANCELLED', 'SKIPPED'] } },
+        select: { id: true, taskId: true, status: true, completedAt: true, assignee: { select: { id: true, name: true } } }, orderBy: { id: 'asc' },
+      })
+    : [];
+  // Recurring task given to several people (#14282): the same day's occurrence of everyone else on the series.
+  const occ = rows.filter((r) => r.seriesId != null && r.scheduledDate);
+  const sameDay = occ.length
+    ? await prisma.taskInstance.findMany({
+        where: { OR: occ.map((r) => ({ seriesId: r.seriesId!, scheduledDate: r.scheduledDate! })), status: { notIn: ['CANCELLED', 'SKIPPED'] } },
+        select: { id: true, seriesId: true, scheduledDate: true, status: true, completedAt: true, assignee: { select: { id: true, name: true } } }, orderBy: { id: 'asc' },
+      })
+    : [];
+  await access.init();
+  return (r: (typeof rows)[number]) => {
+    if (r.seriesId != null && r.scheduledDate) {
+      const mates = sameDay.filter((x) => x.seriesId === r.seriesId && x.scheduledDate === r.scheduledDate && x.id !== r.id);
+      return { waitingOn: 0, peers: mates.map((o) => ({ id: o.id, status: o.status, completedAt: o.completedAt, assignee: o.assignee })) };
+    }
+    if (r.seriesId != null || r.sharedGroup) return { waitingOn: 0, peers: [] as { id: number; status: InstanceStatus; completedAt: Date | null; assignee: { id: number; name: string } }[] };
+    const others = all.filter((x) => x.taskId === r.taskId && x.id !== r.id);
+    // Whoever manages the task, and every person on it, sees the whole team and where each of them stands.
+    const manager = access.authoritySync(r) || access.reviewSync(r) || r.assigneeId === access.actor.id;
+    return {
+      waitingOn: others.filter((o) => OPEN_STATUSES.includes(o.status)).length,
+      peers: manager ? others.map((o) => ({ id: o.id, status: o.status, completedAt: o.completedAt, assignee: o.assignee })) : [],
+    };
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 
 export type ActionName = 'start' | 'complete' | 'approve' | 'return' | 'dispose' | 'reopen' | 'cancel' | 'skip' | 'reassign';
@@ -171,6 +220,26 @@ async function reviewerIds(tx: Tx, i: InstanceRow): Promise<number[]> {
     }
   }
   return [...new Set([i.task.createdById, i.assignee.managerId].filter((x): x is number => !!x && x !== i.assigneeId))];
+}
+
+/**
+ * Other people still working on the same one-time task (independent copies, not a shared group). While this is > 0 a
+ * submitted copy is "completed, waiting for the others" rather than "under review".
+ */
+export async function openPeerCount(db: Tx, i: { id: number; taskId: number; seriesId: number | null; sharedGroup?: string | null }): Promise<number> {
+  if (i.seriesId != null || i.sharedGroup) return 0;
+  return db.taskInstance.count({ where: { taskId: i.taskId, seriesId: null, id: { not: i.id }, status: { in: OPEN_STATUSES } } });
+}
+
+/**
+ * The other people on a one-time task given to several people (live independent copies, or the shared group), so
+ * comments and progress reach the whole team, not only the assigner. Empty for single-person and recurring work.
+ */
+export async function coAssigneeIds(db: Tx, i: { id: number; taskId: number; seriesId: number | null; sharedGroup?: string | null; assigneeId: number }): Promise<number[]> {
+  if (i.seriesId != null) return [];
+  const where = i.sharedGroup ? { sharedGroup: i.sharedGroup } : { taskId: i.taskId, seriesId: null };
+  const rows = await db.taskInstance.findMany({ where: { ...where, id: { not: i.id }, status: { notIn: ['CANCELLED', 'SKIPPED'] } }, select: { assigneeId: true } });
+  return [...new Set(rows.map((r) => r.assigneeId))].filter((u) => u !== i.assigneeId);
 }
 
 /** Does a completion need approval? In a project everyone but the owner (TM) is reviewed; elsewhere self-assigned work isn't. */
@@ -245,10 +314,15 @@ export async function performAction(access: Access, instanceId: number, action: 
               await logHistory(tx, s.id, 'ASSIGNED', 'CANCELLED', actor.id, `Shared task completed by ${actor.name}`);
             }
           }
+          // A one-time task given to several people goes to review only when ALL of them have finished their part.
+          const othersOpen = to === 'PENDING_REVIEW' ? await openPeerCount(tx, inst) : 0;
           const rcpt = to === 'PENDING_REVIEW' ? await reviewerIds(tx, inst) : [inst.task.createdById].filter((x) => x !== actor.id);
           for (const userId of rcpt)
             notes.push({ userId, type: 'SUBMITTED', ...base, dedupeKey: `submitted:${inst.id}:${stamp}`,
-              title: to === 'PENDING_REVIEW' ? `Review needed: ${inst.title}` : `Completed: ${inst.title}`, body: `${actor.name} marked ${code} as completed. ${remarks}` });
+              title: to !== 'PENDING_REVIEW' ? `Completed: ${inst.title}` : othersOpen ? `Progress: ${inst.title}` : `Review needed: ${inst.title}`,
+              body: othersOpen
+                ? `${actor.name} completed their part of ${code}. Waiting for ${othersOpen} other assignee${othersOpen === 1 ? '' : 's'} before it goes to review. ${remarks}`
+                : `${actor.name} marked ${code} as completed. ${remarks}` });
           break;
         }
         case 'approve': {
@@ -320,28 +394,54 @@ export async function performAction(access: Access, instanceId: number, action: 
           break;
         }
         case 'reassign': {
-          await requireAuthority();
+          // The task's authority (assigner / project owner / lead), or a manager passing on work they received.
+          if (!(await access.hasAuthority(inst)) && !(await access.canDelegate(inst))) throw forbidden('You are not authorised to reassign this task');
           if (!OPEN_STATUSES.includes(from)) throw conflict(`A task that is ${from} cannot be reassigned`);
           if (!body.toUserId) throw badRequest('Choose who to reassign to');
           if (body.toUserId === inst.assigneeId) throw badRequest('Already assigned to that person');
           const target = await tx.user.findUnique({ where: { id: body.toUserId } });
           if (!target || !(await access.canAssignToFor(target, inst.task.projectId))) throw forbidden('You cannot assign tasks to that user');
-          const dup = inst.seriesId && (await tx.taskInstance.findFirst({ where: { seriesId: inst.seriesId, scheduledDate: inst.scheduledDate, assigneeId: target.id } }));
-          if (dup) throw conflict(`${target.name} already has this occurrence`);
+          const dup = inst.seriesId
+            ? await tx.taskInstance.findFirst({ where: { seriesId: inst.seriesId, scheduledDate: inst.scheduledDate, assigneeId: target.id } })
+            // One-time task: the same person must never end up with two copies of it.
+            : await tx.taskInstance.findFirst({ where: { taskId: inst.taskId, seriesId: null, assigneeId: target.id, status: { notIn: ['CANCELLED', 'SKIPPED'] } } });
+          if (dup) throw conflict(inst.seriesId ? `${target.name} already has this occurrence` : `${target.name} is already assigned to this task`);
           const reason = cleanText(body.remarks) || null;
+          // The SAME work item moves to the new person, so its comments, history and attachments stay together.
           await tx.taskInstance.update({ where: { id: inst.id }, data: { assigneeId: target.id, status: 'ASSIGNED', startedAt: null } });
           await tx.reassignment.create({ data: { instanceId: inst.id, fromUserId: inst.assigneeId, toUserId: target.id, byUserId: actor.id, reason } });
+          if (!inst.seriesId) {
+            // Keep the task's assignee list in step (otherwise the previous person still shows as assigned and the new
+            // person could be "added" again, creating a duplicate copy).
+            const has = await tx.taskAssignee.findUnique({ where: { taskId_userId: { taskId: inst.taskId, userId: target.id } } });
+            if (!has) await tx.taskAssignee.create({ data: { taskId: inst.taskId, userId: target.id } });
+            const stillHas = await tx.taskInstance.count({ where: { taskId: inst.taskId, assigneeId: inst.assigneeId, status: { notIn: ['CANCELLED', 'SKIPPED'] } } });
+            if (!stillHas) await tx.taskAssignee.deleteMany({ where: { taskId: inst.taskId, userId: inst.assigneeId } });
+          }
           await logHistory(tx, inst.id, from, 'ASSIGNED', actor.id, `Reassigned from ${inst.assignee.name} to ${target.name}${reason ? `: ${reason}` : ''}`);
           to = 'ASSIGNED';
           notes.push({ userId: target.id, type: 'REASSIGNED', ...base, dedupeKey: `reassigned:${inst.id}:${stamp}`, title: `Assigned to you: ${inst.title}`, body: `${actor.name} reassigned ${code} to you.` });
           if (inst.assigneeId !== actor.id)
             notes.push({ userId: inst.assigneeId, type: 'REASSIGNED', ...base, dedupeKey: `reassigned-from:${inst.id}:${stamp}`, title: `Reassigned: ${inst.title}`, body: `${code} was reassigned to ${target.name}.` });
+          if (inst.task.createdById !== actor.id && inst.task.createdById !== target.id)
+            notes.push({ userId: inst.task.createdById, type: 'REASSIGNED', ...base, dedupeKey: `reassigned-by:${inst.id}:${stamp}`, title: `Reassigned: ${inst.title}`, body: `${actor.name} reassigned ${code} from ${inst.assignee.name} to ${target.name}.` });
           break;
         }
         default:
           throw badRequest('Unknown action');
       }
 
+      // Task given to several people: everyone on it (the assigner and every co-assignee) hears about each step.
+      const circle = await coAssigneeIds(tx, inst);
+      if (circle.length) {
+        const did = { start: 'started', complete: 'completed', approve: 'approved', return: 'returned', dispose: 'closed', reopen: 'reopened', cancel: 'cancelled', skip: 'skipped', reassign: 'reassigned' }[action];
+        const whose = inst.assigneeId === actor.id ? 'their part of' : `${inst.assignee.name}’s part of`;
+        const told = new Set(notes.map((n) => n.userId));
+        for (const userId of new Set([...circle, inst.task.createdById]))
+          if (!told.has(userId))
+            notes.push({ userId, type: 'UPDATED', ...base, dedupeKey: `activity:${inst.id}:${action}:${stamp}`, title: `Update: ${inst.title}`,
+              body: `${actor.name} ${did} ${whose} ${code}.${body.remarks ? ` ${cleanText(body.remarks).slice(0, 200)}` : ''}` });
+      }
       await audit(tx, actor.id, `instance.${action}`, 'TaskInstance', inst.id, { from, to, remarks: body.remarks ?? null, toUserId: body.toUserId ?? null }, ip);
       await notify(tx, notes.filter((n) => n.userId !== actor.id));
       return tx.taskInstance.findUniqueOrThrow({ where: { id: inst.id }, include: instanceInclude });
@@ -362,7 +462,10 @@ export async function addComment(access: Access, instanceId: number, kind: 'COMM
     if (!inst || !(await access.canViewInstance(inst))) throw notFound('Task not found');
     if (TERMINAL_STATUSES.includes(inst.status)) throw conflict('This task is closed and read-only');
     const c = await tx.comment.create({ data: { instanceId, authorId: access.actor.id, kind, body }, include: { author: { select: { id: true, name: true } } } });
-    const to = access.actor.id === inst.assigneeId ? await reviewerIds(tx, inst) : [inst.assigneeId];
+    // Task given to several people: every co-assignee and the assigner see each comment too.
+    const circle = await coAssigneeIds(tx, inst);
+    const direct = access.actor.id === inst.assigneeId ? await reviewerIds(tx, inst) : [inst.assigneeId];
+    const to = [...new Set([...direct, ...(circle.length ? [...circle, inst.assigneeId, inst.task.createdById] : [])])];
     await notify(
       tx,
       to.filter((u) => u !== access.actor.id).map((userId) => ({

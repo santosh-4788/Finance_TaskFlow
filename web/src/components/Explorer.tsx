@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import { AlertTriangle, ArrowUpRight, Download, FileSpreadsheet, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, qs } from '../lib/api';
+import { api, API_BASE, qs } from '../lib/api';
 import { fmtDate, PRIORITY } from '../lib/format';
 import { GROUP, groupOf, PROJECT_COLORS, PROJECT_STATUS, ProjectIcon } from '../lib/projects';
 import type { Instance, Paged, Project, StatusGroup } from '../lib/types';
@@ -33,7 +33,7 @@ function download(url: string) {
   a.click();
   a.remove();
 }
-const exportUrl = (params: Record<string, unknown>) => `/api/dashboard/export.xlsx${qs(params)}`;
+const exportUrl = (params: Record<string, unknown>) => `${API_BASE}/dashboard/export.xlsx${qs(params)}`;
 
 function Bar({ pct, tone = 'bg-ok' }: { pct: number; tone?: string }) {
   return <span className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2"><span className={clsx('grow-bar', tone)} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></span>;
@@ -198,7 +198,7 @@ export function ProjectsExplorer() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => nav(`/projects?project=${p.id}`)}><ArrowUpRight className="size-4" />Open project</Button>
                   <Button size="sm" onClick={() => nav(`/projects?project=${p.id}&view=people`)}>Who's doing what</Button>
-                  <Button size="sm" variant="ghost" onClick={() => download(`/api/projects/export.xlsx?report=all&projectId=${p.id}`)}><Download className="size-4" />Excel</Button>
+                  <Button size="sm" variant="ghost" onClick={() => download(`${API_BASE}/projects/export.xlsx?report=all&projectId=${p.id}`)}><Download className="size-4" />Excel</Button>
                 </div>
               </li>
             );

@@ -1,5 +1,5 @@
 /**
- * The test suite runs against the real TaskFlow SQL Server database (DATABASE_URL in server/.env).
+ * The test suite runs against the real OneTask SQL Server database (DATABASE_URL in server/.env).
  * Every test creates its own throw-away people (emails ending in @test.local), departments, tasks and projects.
  *
  * setup():    records the highest id in every table and a snapshot of MST_Setting.
@@ -49,7 +49,7 @@ export async function setup() {
     realCounts: await realCounts(p, maxUser),
   };
   fs.writeFileSync(FILE, JSON.stringify(snap));
-  console.log('[tests] SQL Server TaskFlow snapshot', snap.realCounts);
+  console.log('[tests] SQL Server OneTask snapshot', snap.realCounts);
   await p.$disconnect();
 }
 
@@ -58,12 +58,29 @@ export async function teardown() {
   const snap: Snapshot = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   const p = await db();
   const U = `SELECT id FROM dbo.MST_User WHERE id > ${snap.maxUser} AND email LIKE '%@test.local'`;
+  const CU = U.replace(/'/g, "''");
   const T = `SELECT id FROM dbo.TRN_Task WHERE createdById IN (${U})`;
   const P = `SELECT id FROM dbo.MST_Project WHERE ownerId IN (${U})`;
   const I = `SELECT id FROM dbo.TRN_TaskInstance WHERE taskId IN (${T}) OR assigneeId IN (${U})`;
   const sql = `
     SET XACT_ABORT ON;
     BEGIN TRAN;
+    IF OBJECT_ID(N'dbo.MST_ChatAccess') IS NOT NULL EXEC(N'DELETE FROM dbo.MST_ChatAccess WHERE userId IN (${CU}) OR grantedById IN (${CU})');
+    IF OBJECT_ID(N'dbo.TRN_ChatConversation') IS NOT NULL EXEC(N'
+      SELECT id INTO #c FROM dbo.TRN_ChatConversation WHERE createdById IN (${CU});
+      SELECT id INTO #m FROM dbo.TRN_ChatMessage WHERE conversationId IN (SELECT id FROM #c);
+      DELETE FROM dbo.TRN_ChatScheduled WHERE conversationId IN (SELECT id FROM #c);
+      ${['Reaction', 'Mention', 'Saved', 'Pinned'].map((t) => `DELETE FROM dbo.TRN_Chat${t} WHERE messageId IN (SELECT id FROM #m);`).join(' ')}
+      DELETE FROM dbo.TRN_ChatCallParticipant WHERE callId IN (SELECT id FROM dbo.TRN_ChatCall WHERE conversationId IN (SELECT id FROM #c));
+      DELETE FROM dbo.TRN_ChatCall WHERE conversationId IN (SELECT id FROM #c);
+      UPDATE dbo.TRN_ChatConversation SET imageFileId = NULL WHERE id IN (SELECT id FROM #c);
+      DELETE FROM dbo.TRN_ChatFile WHERE conversationId IN (SELECT id FROM #c);
+      UPDATE dbo.TRN_ChatMessage SET replyToId = NULL WHERE id IN (SELECT id FROM #m);
+      DELETE FROM dbo.TRN_ChatMessage WHERE id IN (SELECT id FROM #m);
+      DELETE FROM dbo.TRN_ChatParticipant WHERE conversationId IN (SELECT id FROM #c);
+      DELETE FROM dbo.TRN_ChatConversation WHERE id IN (SELECT id FROM #c);
+      DELETE FROM dbo.TRN_ChatFavourite WHERE userId IN (${CU});
+      DELETE FROM dbo.MST_ChatUserPreference WHERE userId IN (${CU});');
     ${['TRN_StatusHistory', 'TRN_Comment', 'TRN_Attachment', 'TRN_ApprovalRecord', 'TRN_DisposalRecord', 'TRN_Reassignment', 'TRN_Notification', 'TRN_ChecklistItem', 'TRN_TimeEntry'].map((t) => `DELETE FROM dbo.${t} WHERE instanceId IN (${I});`).join('\n')}
     DELETE FROM dbo.TRN_Notification WHERE userId IN (${U});
     DELETE FROM dbo.TRN_Session WHERE userId IN (${U});

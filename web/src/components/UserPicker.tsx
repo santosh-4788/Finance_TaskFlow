@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { Avatar } from './ui';
 
 interface PU { id: number; name: string; email: string; role: string; departmentId: number | null; projectRole?: 'OWNER' | 'LEAD' | 'MEMBER' }
-const PROLE = { OWNER: 'Team Manager', LEAD: 'Team Leader', MEMBER: 'Member' } as const;
+const PROLE = { OWNER: 'T1 · Team Manager', LEAD: 'T2 · Team Leader', MEMBER: 'T3 · Team Member' } as const;
 
 /** Search-as-you-type picker over the people the signed-in user is allowed to assign to (server-filtered). */
 /** `inline` renders the suggestions in the flow (for use inside popovers, where a floating list would be clipped). */

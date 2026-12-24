@@ -59,7 +59,7 @@ export async function exportProjectsWorkbook(access: Access, report: ExportRepor
   const projects = (await listProjects(access, { includeArchived: true }, now)).filter((p) => !projectId || p.id === projectId);
   const tasks = (await listProjectTasks(access, { projectId, includeClosed: true }, now)).items;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'TaskFlow';
+  wb.creator = 'OneTask';
   wb.created = now;
 
   const taskCols: Col[] = [
@@ -124,5 +124,5 @@ export async function exportProjectsWorkbook(access: Access, report: ExportRepor
 
   const stamp = DateTime.fromJSDate(now, { zone: orgTz() }).toFormat('yyyy-LL-dd');
   const scope = projectId ? (projects[0]?.name ?? 'project').replace(/[^\w-]+/g, '-').toLowerCase() : 'all-projects';
-  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `taskflow-${report}-${scope}-${stamp}.xlsx` };
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `onetask-${report}-${scope}-${stamp}.xlsx` };
 }

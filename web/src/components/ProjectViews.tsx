@@ -162,8 +162,8 @@ export function TimelineView({ items, selected, onSelect, exportParams = {} }: V
       <div className="overflow-x-auto rounded-xl border border-line">
         <div className="relative" style={{ width: 240 + width }}>
           {/* header */}
-          <div className="sticky top-0 z-10 flex border-b border-line bg-surface">
-            <div className="sticky left-0 z-20 w-60 shrink-0 border-r border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted">Task</div>
+          <div className="sticky top-0 z-10 flex border-b border-line bg-solid">
+            <div className="sticky left-0 z-20 w-60 shrink-0 border-r border-line bg-solid px-3 py-1.5 text-xs font-medium text-muted">Task</div>
             <div className="relative" style={{ width }}>
               <div className="flex h-6">{months.map((m) => <div key={m.key} className="truncate border-l border-line px-1.5 text-[11px] font-medium leading-6" style={{ width: m.len * z.px }}>{MONTHS[Number(m.key.slice(5)) - 1].slice(0, 3)} {m.key.slice(0, 4)}</div>)}</div>
               {zoom === 'week' && <div className="flex h-5">{days.map((d) => <div key={d} className={clsx('text-center text-[10px] leading-5', d === today ? 'font-bold text-accent' : 'text-muted')} style={{ width: z.px }}>{Number(d.slice(8))}</div>)}</div>}
@@ -177,7 +177,7 @@ export function TimelineView({ items, selected, onSelect, exportParams = {} }: V
           {groups.map((g) => (
             <div key={g.project?.id ?? 0}>
               <div className="relative flex border-b border-line bg-surface-2/40">
-                <div className="sticky left-0 z-[5] flex w-60 shrink-0 items-center gap-1.5 border-r border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold">
+                <div className="sticky left-0 z-[5] flex w-60 shrink-0 items-center gap-1.5 border-r border-line [background:color-mix(in_srgb,var(--surface-solid)_92%,var(--text))] px-3 py-1.5 text-xs font-semibold">
                   {g.project && <ProjectIcon p={g.project} className="size-4" />}{g.project?.name ?? 'No project'}<span className="font-normal text-muted">{g.rows.length}</span>
                 </div>
               </div>
@@ -190,7 +190,7 @@ export function TimelineView({ items, selected, onSelect, exportParams = {} }: V
                 const barW = (e - s + 1) * z.px - 4;
                 return (
                   <div key={t.id} className={clsx('relative flex border-b border-line last:border-b-0 hover:bg-surface-2/40', selected === t.id && 'bg-accent-soft/50')}>
-                    <button onClick={() => onSelect(t.id)} className="sticky left-0 z-[5] flex w-60 shrink-0 items-center gap-1.5 truncate border-r border-line bg-surface px-3 py-2 text-left text-sm hover:underline">
+                    <button onClick={() => onSelect(t.id)} className="sticky left-0 z-[5] flex w-60 shrink-0 items-center gap-1.5 truncate border-r border-line bg-solid px-3 py-2 text-left text-sm hover:underline">
                       <span className={clsx('size-2 shrink-0 rounded-full', g2.dot)} aria-hidden />
                       {t.blocked && <Ban className="size-3.5 shrink-0 text-danger" aria-label="Blocked" />}
                       <span className={clsx('truncate', t.group === 'DONE' && 'text-muted line-through')}>{t.title}</span>

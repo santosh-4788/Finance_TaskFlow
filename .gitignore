@@ -17,3 +17,10 @@ Thumbs.db
 server/sql/TaskFlow_MSSQL.sql
 # Real employee list with default password - kept local only
 server/scripts/employees.json
+# Full SP_Training migration script including real data (users, password hashes) - kept local only
+server/sql/SP_Training_Full_Database.sql
+# Files shared in chat
+server/chat-files/
+# Builds and settings kept from earlier releases - local only
+deploy/_backup/
+*.tsbuildinfo

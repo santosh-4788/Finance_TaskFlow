@@ -64,7 +64,7 @@ export default function SeriesDetail() {
             empty={<Empty title="No occurrences yet" hint="Occurrences are created on a rolling horizon, ahead of their date." />} />
         </div>
       </section>
-      <aside className={selected ? 'border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:bg-solid' : 'max-lg:hidden border-l border-line'}>
+      <aside className={selected ? 'border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 panel-safe max-lg:bg-solid' : 'max-lg:hidden border-l border-line'}>
         {selected ? <TaskDetail key={selected} id={selected} onClose={() => put('task', null)} /> : <div className="flex h-full items-center justify-center bg-surface-2/40 p-8"><Empty title="Select an occurrence" hint="Each occurrence has its own status, remarks, evidence and history." /></div>}
       </aside>
       {reassign && <ReassignSeries series={s} onClose={() => setReassign(false)} />}

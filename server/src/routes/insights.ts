@@ -94,7 +94,7 @@ reportsRouter.get(
     const csv = await toCsv(req.access!, q);
     await audit(prisma, req.user!.id, 'report.export', 'Report', 'csv', { filters: req.query }, req.ip);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="taskflow-report.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="onetask-report.csv"');
     res.send(csv);
   }),
 );
@@ -106,7 +106,7 @@ reportsRouter.get(
     const buf = await toXlsx(req.access!, q);
     await audit(prisma, req.user!.id, 'report.export', 'Report', 'xlsx', { filters: req.query }, req.ip);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="taskflow-report.xlsx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="onetask-report.xlsx"');
     res.send(buf);
   }),
 );

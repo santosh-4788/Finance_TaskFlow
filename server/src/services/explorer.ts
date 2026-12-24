@@ -84,7 +84,7 @@ export interface ExplorerExportQuery extends ExplorerFilter { report: ExplorerRe
 
 export async function explorerWorkbook(access: Access, q: ExplorerExportQuery, now = new Date()) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'TaskFlow';
+  wb.creator = 'OneTask';
   const want = (r: ExplorerReport) => q.report === 'all' || q.report === r;
 
   if (want('people')) {
@@ -129,5 +129,5 @@ export async function explorerWorkbook(access: Access, q: ExplorerExportQuery, n
   }
 
   const stamp = DateTime.fromJSDate(now, { zone: orgTz() }).toFormat('yyyy-LL-dd');
-  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `taskflow-${q.report}-${stamp}.xlsx` };
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `onetask-${q.report}-${stamp}.xlsx` };
 }

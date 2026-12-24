@@ -11,6 +11,9 @@ export class ApiError extends Error {
 
 type Opts = { method?: string; body?: unknown; form?: FormData };
 
+/** Prefix for API calls: the app is served under a sub-path (vite base, e.g. /onetask/), so the API is at /onetask/api. */
+export const API_BASE = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api`;
+
 /** Thin fetch wrapper: same-origin cookies, CSRF header, JSON in/out, uniform errors. */
 export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   const method = opts.method ?? (opts.body !== undefined || opts.form ? 'POST' : 'GET');
@@ -23,7 +26,7 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   }
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body, credentials: 'same-origin' });
+    res = await fetch(`${API_BASE}${path}`, { method, headers, body, credentials: 'same-origin' });
   } catch {
     throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.');
   }

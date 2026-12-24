@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { AlertTriangle, CalendarClock, Check, CircleDashed, Clock, Repeat, Sun, UserRound } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, CircleDashed, Clock, Repeat, Sun, UserRound, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { api, qs } from '../lib/api';
 import { dateKey, friendlyDue, STATUS_LABEL, todayKey } from '../lib/format';
@@ -14,8 +14,10 @@ import { ErrorBox, Pagination } from './ui';
 /** Thin coloured edge on the left of a row, by priority (urgent/high stand out at a glance). */
 const EDGE: Record<string, string> = { CRITICAL: 'before:bg-danger', HIGH: 'before:bg-warn', MEDIUM: 'before:bg-accent/50', LOW: 'before:bg-transparent' };
 
-export function TaskRow({ t, selected, onSelect, showAssignee, onComplete, index = 0, remindLabel }: {
+export function TaskRow({ t, selected, onSelect, showAssignee, onComplete, index = 0, remindLabel, allNames }: {
   t: Instance; selected: boolean; onSelect: () => void; showAssignee: boolean; onComplete: () => void; index?: number; remindLabel?: boolean;
+  /** Team Tasks: one row per task, naming every member on it (instead of "Name +2"). */
+  allNames?: boolean;
 }) {
   const done = ['COMPLETED', 'APPROVED', 'DISPOSED'].includes(t.status);
   const canComplete = t.actions.includes('complete');
@@ -51,7 +53,8 @@ export function TaskRow({ t, selected, onSelect, showAssignee, onComplete, index
               {t.overdue ? <AlertTriangle className="size-3" /> : <Clock className="size-3" />}{friendlyDue(t.dueAt)}
             </span>
             {t.series && <span className="inline-flex items-center gap-1 text-accent"><Repeat className="size-3" />Recurring</span>}
-            {showAssignee ? <span className="inline-flex items-center gap-1"><UserRound className="size-3" />{t.assignee.name}</span> : <span className="inline-flex items-center gap-1"><UserRound className="size-3" />from {t.task.createdBy.name}</span>}
+            {showAssignee && allNames && t.peers?.length ? <span className="inline-flex min-w-0 items-center gap-1"><Users className="size-3 shrink-0" /><span className="truncate">{[t.assignee, ...t.peers.map((p) => p.assignee)].map((u) => u.name).join(', ')}</span></span>
+            : showAssignee ? <span className="inline-flex items-center gap-1" title={t.peers?.length ? [t.assignee, ...t.peers.map((p) => p.assignee)].map((u) => u.name).join(', ') : undefined}><UserRound className="size-3" />{t.assignee.name}{!!t.peers?.length && <span className="rounded-full bg-surface-2 px-1.5 text-[11px] font-medium">+{t.peers.length}</span>}</span> : <span className="inline-flex items-center gap-1"><UserRound className="size-3" />from {t.task.createdBy.name}</span>}
             <span className="font-mono">{t.code}</span>
           </div>
         </div>
@@ -100,7 +103,7 @@ export function TaskListView({ params, page, onPage, selected, onSelect, showAss
   if (q.isLoading) return <SkeletonRows />;
   if (q.isError) return <ErrorBox error={q.error} retry={() => q.refetch()} />;
   const d = q.data!;
-  const row = (t: Instance, i: number) => <TaskRow key={t.id} index={i} t={t} remindLabel={sections} selected={selected === t.id} onSelect={() => onSelect(t.id)} showAssignee={showAssignee} onComplete={() => setCompleting(t)} />;
+  const row = (t: Instance, i: number) => <TaskRow key={t.id} index={i} t={t} remindLabel={sections} selected={selected === t.id} onSelect={() => onSelect(t.id)} showAssignee={showAssignee} allNames onComplete={() => setCompleting(t)} />;
   let n = 0;
   return (
     <div className={clsx('transition-opacity', q.isFetching && 'opacity-70')}>
@@ -109,7 +112,7 @@ export function TaskListView({ params, page, onPage, selected, onSelect, showAss
         <>
           {sections ? sectionize(d.items).map((s) => (
             <section key={s.id} aria-label={`${s.label}, ${s.items.length}`}>
-              <h2 className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-surface/95 px-4 py-2 text-xs font-semibold uppercase tracking-[.14em] backdrop-blur">
+              <h2 className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-solid px-4 py-2 text-xs font-semibold uppercase tracking-[.14em]">
                 <s.icon className={clsx('size-3.5', s.tone)} aria-hidden /><span className={s.tone}>{s.label}</span>
                 <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] tracking-normal text-ink">{s.items.length}</span>
                 <span className="ml-1 hidden text-[11px] font-normal normal-case tracking-normal text-muted sm:inline">{s.hint}</span>

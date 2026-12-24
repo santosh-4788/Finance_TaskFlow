@@ -84,7 +84,7 @@ export default function ProjectsPage() {
 
           {current && <ProjectOverview p={current} onClear={() => set({ project: null, assigneeId: null })} onEdit={() => setEditing(current)} onPerson={(uid) => set({ assigneeId: String(uid), view: TASK_VIEWS.includes(view) ? (view === 'by-project' ? null : view) : null })} />}
 
-          <nav role="tablist" aria-label="Views" className="glass sticky top-0 z-10 mt-5 flex gap-1 overflow-x-auto border-y border-line px-4 py-2 sm:px-6">
+          <nav role="tablist" aria-label="Views" className="bg-solid sticky top-0 z-10 mt-5 flex gap-1 overflow-x-auto border-y border-line px-4 py-2 shadow-[0_1px_0_var(--line)] sm:px-6">
             {VIEWS.map((v) => (
               <button key={v.id} role="tab" aria-selected={view === v.id} onClick={() => set({ view: v.id === 'by-project' ? null : v.id })}
                 className={clsx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-colors', view === v.id ? 'seg-on' : 'text-muted hover:bg-surface-2 hover:text-ink')}>
@@ -103,7 +103,7 @@ export default function ProjectsPage() {
       </section>
 
       {selected && (
-        <aside className="min-h-0 border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:bg-solid" aria-label="Task details">
+        <aside className="min-h-0 border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 panel-safe max-lg:bg-solid" aria-label="Task details">
           <div className="h-full anim-slide bg-surface"><TaskDetail key={selected} id={selected} onClose={() => set({ task: null })} /></div>
         </aside>
       )}
@@ -143,9 +143,9 @@ function ProjectStrip({ projects, loading, error, retry, selectedId, onSelect, o
 }
 
 const ROLE_BADGE: Record<'OWNER' | 'LEAD' | 'MEMBER', { label: string; cls: string }> = {
-  OWNER: { label: 'You: Team Manager', cls: 'bg-accent-soft text-accent' },
-  LEAD: { label: 'You: Team Leader', cls: 'bg-warn-soft text-warn' },
-  MEMBER: { label: 'You: Team Member', cls: 'bg-surface-2 text-muted' },
+  OWNER: { label: 'You: T1 · Team Manager', cls: 'bg-accent-soft text-accent' },
+  LEAD: { label: 'You: T2 · Team Leader', cls: 'bg-warn-soft text-warn' },
+  MEMBER: { label: 'You: T3 · Team Member', cls: 'bg-surface-2 text-muted' },
 };
 
 function ProjectCard({ p, active, onSelect, onEdit }: { p: Project; active: boolean; onSelect: () => void; onEdit: () => void }) {

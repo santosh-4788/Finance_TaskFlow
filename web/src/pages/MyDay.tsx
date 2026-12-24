@@ -40,9 +40,9 @@ interface DayData {
 }
 
 const ROLE = {
-  TM: { label: 'Team Manager', hint: 'Overview of all your projects, team leaders and members' },
-  TL: { label: 'Team Leader', hint: 'Your work and your team members’ progress' },
-  TME: { label: 'Team Member', hint: 'Your tasks, priorities and deadlines' },
+  TM: { label: 'T1 · Team Manager', hint: 'Overview of all your projects, team leaders and members' },
+  TL: { label: 'T2 · Team Leader', hint: 'Your work and your team members’ progress' },
+  TME: { label: 'T3 · Team Member', hint: 'Your tasks, priorities and deadlines' },
 } as const;
 
 const OPEN = 'ASSIGNED,IN_PROGRESS,RETURNED,REOPENED';
@@ -65,7 +65,7 @@ export default function MyDay() {
       <div className={clsx('min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6', open && 'max-lg:hidden')}>
         {/* Hero: large title, like the top of an Apple app */}
         <header className="flex flex-wrap items-end gap-x-6 gap-y-4 px-1 pt-1">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-72">
             <p className="text-[13px] font-semibold text-accent">{dateLabel}</p>
             <h1 className="mt-0.5 text-[28px] font-bold leading-tight tracking-[-.025em] sm:text-[34px]">{greeting()}, {user?.name.split(' ')[0]}</h1>
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13.5px] text-muted">
@@ -128,7 +128,7 @@ export default function MyDay() {
       </div>
 
       {open && (
-        <aside className="h-full min-h-0 shrink-0 border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:bg-solid lg:w-[min(36rem,42vw)]" aria-label="Task details">
+        <aside className="h-full min-h-0 shrink-0 border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 panel-safe max-lg:bg-solid lg:w-[min(36rem,42vw)]" aria-label="Task details">
           <div className="h-full anim-slide bg-solid"><TaskDetail key={open} id={open} onClose={() => { setOpen(null); q.refetch(); }} /></div>
         </aside>
       )}

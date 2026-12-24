@@ -72,7 +72,7 @@ export default function Login() {
         <div className="anim-in relative flex items-center gap-3">
           <OneInsureLogo size="md" pill />
           <span className="h-6 w-px bg-white/25" />
-          <span className="text-sm font-semibold tracking-wide text-white/90">TaskFlow</span>
+          <span className="text-sm font-semibold tracking-wide text-white/90">OneTask</span>
         </div>
         <div className="stagger relative max-w-xl">
           <p className="eyebrow !text-white/60">Work management for OneInsure</p>
@@ -98,7 +98,7 @@ export default function Login() {
         <div className="w-full max-w-[26rem] anim-in">
           <div className="mb-7 flex flex-col items-center text-center lg:hidden">
             <OneInsureLogo size="lg" pill />
-            <p className="mt-3 text-sm font-semibold tracking-wide text-muted">TaskFlow</p>
+            <p className="mt-3 text-sm font-semibold tracking-wide text-muted">OneTask</p>
           </div>
 
           <form key={shake} noValidate
@@ -151,7 +151,7 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="mt-5 text-center text-[11px] text-muted [@media(max-height:600px)]:hidden">© {year} OneInsure · TaskFlow · For internal use only</p>
+          <p className="mt-5 text-center text-[11px] text-muted [@media(max-height:600px)]:hidden">© {year} OneInsure · OneTask · For internal use only</p>
         </div>
       </main>
     </div>

@@ -23,8 +23,10 @@ interface ProjectScope {
   mine: Map<number, ProjectRoleName>;
   /** For projects I own or lead: everyone's role (owner included). */
   teams: Map<number, Map<number, ProjectRoleName>>;
+  /** Manager/Admin (T1) who is only a Team Member of a project: everyone's role there, for assigning work they received. */
+  peers: Map<number, Map<number, ProjectRoleName>>;
 }
-const EMPTY_SCOPE: ProjectScope = { mine: new Map(), teams: new Map() };
+const EMPTY_SCOPE: ProjectScope = { mine: new Map(), teams: new Map(), peers: new Map() };
 
 /**
  * All authorisation decisions live here. Every route and service asks `Access` - never inspects roles ad hoc.
@@ -62,15 +64,17 @@ export class Access {
     for (const p of owned) mine.set(p.id, 'OWNER');
     const managed = [...mine].filter(([, r]) => r !== 'MEMBER').map(([id]) => id);
     const teams = new Map<number, Map<number, ProjectRoleName>>();
-    if (managed.length) {
-      const rows = await this.db.project.findMany({ where: { id: { in: managed } }, select: { id: true, ownerId: true, members: { select: { userId: true, role: true } } } });
+    const peers = new Map<number, Map<number, ProjectRoleName>>();
+    const memberOf = this.isManagerRole ? [...mine].filter(([, r]) => r === 'MEMBER').map(([id]) => id) : [];
+    if (managed.length || memberOf.length) {
+      const rows = await this.db.project.findMany({ where: { id: { in: [...managed, ...memberOf] } }, select: { id: true, ownerId: true, members: { select: { userId: true, role: true } } } });
       for (const r of rows) {
         const t = new Map<number, ProjectRoleName>(r.members.map((m) => [m.userId, m.role]));
         t.set(r.ownerId, 'OWNER');
-        teams.set(r.id, t);
+        (managed.includes(r.id) ? teams : peers).set(r.id, t);
       }
     }
-    this.scope = { mine, teams };
+    this.scope = { mine, teams, peers };
     return this;
   }
   private get S(): ProjectScope {
@@ -83,7 +87,18 @@ export class Access {
   }
   /** Someone's role in a project I own or lead (undefined when unknown to me / not in it). */
   roleOf(projectId: number, userId: number): ProjectRoleName | undefined {
-    return this.S.teams.get(projectId)?.get(userId);
+    return this.S.teams.get(projectId)?.get(userId) ?? this.S.peers.get(projectId)?.get(userId);
+  }
+  /** Manager / Admin by account role (T1 in the hierarchy), whatever their role inside a given project. */
+  get isManagerRole(): boolean {
+    return this.actor.role === 'MANAGER' || this.actor.role === 'ADMIN';
+  }
+  /**
+   * A Manager/Admin's own copy of a task someone else gave them (#14260): they may reassign, edit, cancel, add people
+   * to and duplicate it, even in a project where they are only a Team Member. They still never approve their own work.
+   */
+  receivedByManager(i: InstRef): boolean {
+    return this.isManagerRole && i.assigneeId === this.actor.id && i.task.createdById !== this.actor.id;
   }
   ownedProjectIds(): number[] {
     return [...this.S.mine].filter(([, r]) => r === 'OWNER').map(([id]) => id);
@@ -139,7 +154,7 @@ export class Access {
   /** Owner (TM) or lead (TL) of the project, or super admin. */
   canCreateTasksIn(projectId: number): boolean {
     const r = this.projectRole(projectId);
-    return this.isSuper || r === 'OWNER' || r === 'LEAD';
+    return this.isSuper || r === 'OWNER' || r === 'LEAD' || (r === 'MEMBER' && this.isManagerRole);
   }
   /** Inside a project the owner may assign to anyone in it; a lead to Team Members (and themself). */
   canAssignInProject(projectId: number, userId: number): boolean {
@@ -148,6 +163,7 @@ export class Access {
     const theirs = this.roleOf(projectId, userId);
     if (mine === 'OWNER') return !!theirs;
     if (mine === 'LEAD') return userId === this.actor.id || theirs === 'MEMBER';
+    if (mine === 'MEMBER' && this.isManagerRole) return !!theirs; // T1 working inside someone else's project
     return false;
   }
   /** Assignment check that follows the project hierarchy when the task belongs to a project. */
@@ -158,8 +174,9 @@ export class Access {
   }
 
   /** Synchronous authority check (needs init): creator, super admin, project owner, or a lead over a Team Member's task. */
-  authoritySync(i: InstRef): boolean {
+  authoritySync(i: InstRef, viaReceipt = true): boolean {
     if (this.isSuper || i.task.createdById === this.actor.id) return true;
+    if (viaReceipt && this.receivedByManager(i)) return true;
     const pid = i.task.projectId;
     if (pid == null) return false;
     const mine = this.projectRole(pid);
@@ -177,6 +194,7 @@ export class Access {
   canManageTask(t: { createdById: number; projectId?: number | null; state?: string; assignees?: { userId: number }[] }): boolean {
     if (this.isSuper || t.createdById === this.actor.id) return true;
     if (t.state === 'DRAFT') return false;
+    if (this.isManagerRole && t.assignees?.some((a) => a.userId === this.actor.id)) return true;
     const r = this.projectRole(t.projectId);
     if (r === 'OWNER') return true;
     if (r === 'LEAD' && t.projectId != null) {
@@ -186,8 +204,10 @@ export class Access {
     return false;
   }
   /** Hard delete: super admin, the project owner (TM), or a manager who created a task outside any project. Never a TL / TME. */
-  canDeleteTask(t: { createdById: number; projectId?: number | null }): boolean {
+  canDeleteTask(t: { createdById: number; projectId?: number | null; assignees?: { userId: number }[] }): boolean {
     if (this.isSuper) return true;
+    // A Manager/Admin may delete a task given only to them; never one that also holds other people's work.
+    if (this.isManagerRole && t.assignees?.length && t.assignees.every((a) => a.userId === this.actor.id)) return true;
     if (t.projectId != null) return this.projectRole(t.projectId) === 'OWNER';
     return t.createdById === this.actor.id && this.actor.role !== 'EMPLOYEE';
   }
@@ -227,6 +247,25 @@ export class Access {
     const mine = this.projectRole(pid);
     // Team Manager: everything in the project. Team Leader: only work assigned to their Team Members.
     return mine === 'OWNER' || (mine === 'LEAD' && this.roleOf(pid, i.assigneeId) === 'MEMBER');
+  }
+
+  /**
+   * Delegation: a manager who RECEIVED a task may hand their own open work on to someone they are allowed to assign to
+   * (outside projects: anyone who can create tasks; in a project: its owner or a lead). Needs init().
+   */
+  canDelegateSync(i: InstRef): boolean {
+    if (i.assigneeId !== this.actor.id) return false;
+    if (this.isSuper) return true;
+    const pid = i.task.projectId;
+    if (pid != null) {
+      const r = this.projectRole(pid);
+      return r === 'OWNER' || r === 'LEAD';
+    }
+    return this.canCreateTasks();
+  }
+  async canDelegate(i: InstRef): Promise<boolean> {
+    await this.init();
+    return this.canDelegateSync(i);
   }
 
   /** Creator, super admin, the project owner, or a project lead over a Team Member's task. */
