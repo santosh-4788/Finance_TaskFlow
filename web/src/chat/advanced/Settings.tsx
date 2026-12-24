@@ -43,7 +43,7 @@ export function QuietHoursSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Quiet Hours" onClose={onClose} onDone={() => void save()} busy={busy} testId="quiet-sheet">
       <Group className="!mt-2">
         <Row label="Quiet hours" icon={<Moon className="size-4" />} tint="#5856d6">
-          <input type="checkbox" role="switch" className="ios-switch" checked={v.quietEnabled} onChange={(e) => setV({ ...v, quietEnabled: e.target.checked })} aria-label="Quiet hours" data-testid="quiet-on" />
+          <input type="checkbox" role="switch" className="chat-switch" checked={v.quietEnabled} onChange={(e) => setV({ ...v, quietEnabled: e.target.checked })} aria-label="Quiet hours" data-testid="quiet-on" />
         </Row>
       </Group>
       {v.quietEnabled && (
@@ -80,7 +80,7 @@ export function QuietHoursSheet({ onClose }: { onClose: () => void }) {
           </Group>
           <Group title="Allow" footer="Message sounds and browser alerts are held back during quiet hours. Popups, the bell and your messages are never lost.">
             <Row label="@Mentions" icon={<AtSign className="size-4" />} tint="var(--ios-blue)">
-              <input type="checkbox" role="switch" className="ios-switch" checked={v.quietAllowMentions} onChange={(e) => setV({ ...v, quietAllowMentions: e.target.checked })} aria-label="Allow mentions" />
+              <input type="checkbox" role="switch" className="chat-switch" checked={v.quietAllowMentions} onChange={(e) => setV({ ...v, quietAllowMentions: e.target.checked })} aria-label="Allow mentions" />
             </Row>
           </Group>
         </>

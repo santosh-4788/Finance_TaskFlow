@@ -717,7 +717,7 @@ function MeMenu() {
                 Show my last seen
                 <span className="block text-[12.5px] text-[var(--ios-label2)]">If off, you also won't see others' last seen</span>
               </span>
-              <input type="checkbox" role="switch" checked={prefs.showLastSeen} onChange={(e) => void save({ showLastSeen: e.target.checked })} className="ios-switch" />
+              <input type="checkbox" role="switch" checked={prefs.showLastSeen} onChange={(e) => void save({ showLastSeen: e.target.checked })} className="chat-switch" />
             </label>
             {advancedOn && (
               <>
@@ -735,7 +735,7 @@ function MeMenu() {
             )}
             <label className="ios-menu-item cursor-pointer">
               New message sound
-              <input type="checkbox" role="switch" checked={prefs.soundsOn} onChange={(e) => void save({ soundsOn: e.target.checked })} className="ios-switch" />
+              <input type="checkbox" role="switch" checked={prefs.soundsOn} onChange={(e) => void save({ soundsOn: e.target.checked })} className="chat-switch" />
             </label>
           </div>
         </div>,

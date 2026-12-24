@@ -129,7 +129,7 @@ export function SearchFiltersSheet({ value, conversations, onApply, onClose }: {
         </Group>
         <Group>
           <Row label="Files only">
-            <input type="checkbox" role="switch" className="ios-switch" checked={f.files} onChange={(e) => setF({ ...f, files: e.target.checked })} aria-label="Files only" data-testid="filter-files" />
+            <input type="checkbox" role="switch" className="chat-switch" checked={f.files} onChange={(e) => setF({ ...f, files: e.target.checked })} aria-label="Files only" data-testid="filter-files" />
           </Row>
           {filterCount(f) > 0 && <Row label="Clear filters" danger onClick={() => setF(NO_FILTER)} />}
         </Group>

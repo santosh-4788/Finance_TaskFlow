@@ -332,7 +332,7 @@ html.ot-chat-locked body {
 .ios-menu-item:active { background: var(--ios-gray5); }
 
 /* Toggle switch */
-.ios-switch {
+.chat-switch {
   position: relative;
   width: 51px;
   height: 31px;
@@ -344,7 +344,7 @@ html.ot-chat-locked body {
   cursor: pointer;
   transition: background-color 0.2s;
 }
-.ios-switch::after {
+.chat-switch::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -356,9 +356,9 @@ html.ot-chat-locked body {
   box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 3px 1px rgb(0 0 0 / 0.06);
   transition: transform 0.2s;
 }
-.ios-switch:checked { background: var(--ios-green); }
-.ios-switch:checked::after { transform: translateX(20px); }
-.ios-switch:focus-visible { outline: 2px solid var(--ios-blue); outline-offset: 2px; }
+.chat-switch:checked { background: var(--ios-green); }
+.chat-switch:checked::after { transform: translateX(20px); }
+.chat-switch:focus-visible { outline: 2px solid var(--ios-blue); outline-offset: 2px; }
 
 /* Form fields inside grouped lists */
 .ios-field {
@@ -440,7 +440,7 @@ html.ot-chat-locked body {
 .ios-check-pop { animation: ios-check-pop 0.32s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ios-seg > button, .ios-switch, .ios-switch::after, .ios-call-btn { transition: none; }
+  .ios-seg > button, .chat-switch, .chat-switch::after, .ios-call-btn { transition: none; }
   .ios-sheet-up, .ios-pop, .ios-fade, .ios-push, .ios-check-pop { animation: none; }
 }
 }
