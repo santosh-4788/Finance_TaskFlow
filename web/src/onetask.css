@@ -1,5 +1,5 @@
 /* "OneTask" look (default): the sign-in page's sky, white, OneInsure blue and orange on every screen, light and dark.
-   Only colours and shapes. The other palettes in the theme picker are untouched. */
+   Only colours and shapes. Rules on html[data-palette] (no name) apply to every palette: the card background and the floating panels on it. */
 html[data-palette="onetask"]:not(.dark) {
   --bg: #dbe8f7; --surface: #ffffff; --surface-2: #ebf3fb; --surface-solid: #ffffff; --line: #d3e0ee;
   --text: #0c1f3d; --muted: #4b5e7a;
@@ -29,8 +29,8 @@ html[data-palette="onetask"].dark { --sys-blue: #2f86d3; }
 /* Page: sky, with the sign-in page's tilted cards on top of it (components/AppWall.tsx) */
 html[data-palette="onetask"]:not(.dark) body { background: var(--bg); }
 html[data-palette="onetask"].dark body { background: radial-gradient(60vmax 52vmax at 80% 10%, #15376d, #0a1630 60%, #070e1f); }
-.app-wall { --lg-blue: #1463b4; display: none; }
-html[data-palette="onetask"] .app-wall { display: block; position: fixed; animation: none; }
+.app-wall { --lg-blue: #1463b4; }
+html .app-wall { position: fixed; animation: none; }
 html .app-wall * { animation: none; transition: none; will-change: auto; }
 html .app-wall::after { background: rgb(219 232 247 / .6); }
 html .app-wall .login-tile { padding-top: 3.2em; }
@@ -45,7 +45,33 @@ html.dark .app-wall .login-task[data-state] em, html.dark .app-wall .login-cal s
 html.dark .app-wall .login-task[data-state] i { border-color: rgb(148 184 232 / .3); background: none; }
 html.dark .app-wall .login-cal [data-day=past] { background: rgb(108 180 245 / .2); }
 html.dark .app-wall .login-cal [data-day=today] { background: rgb(255 154 61 / .35); }
-@media print { html[data-palette="onetask"] .app-wall { display: none; } }
+@media print { html .app-wall { display: none; } }
+
+/* The same cards in the other palettes, tinted with the palette's own accent */
+html:not([data-palette="onetask"]) .app-wall {
+  --lg-blue: var(--accent); --w-ground: color-mix(in srgb, var(--accent) 9%, var(--bg)); --w-veil: color-mix(in srgb, var(--w-ground) 60%, transparent);
+  --w-tile: #fff; --w-shadow: color-mix(in srgb, var(--accent) 38%, transparent); --w-1: color-mix(in srgb, var(--accent) 9%, #fff); --w-2: color-mix(in srgb, var(--accent) 24%, #fff); --w-3: color-mix(in srgb, var(--accent) 46%, #fff);
+  background: var(--w-ground);
+}
+html.dark:not([data-palette="onetask"]) .app-wall {
+  --w-veil: color-mix(in srgb, color-mix(in srgb, var(--surface-solid) 50%, #000) 50%, transparent); --w-tile: color-mix(in srgb, var(--surface-solid) 90%, #fff); --w-shadow: rgb(0 0 0 / .5);
+  --w-1: color-mix(in srgb, var(--accent) 9%, transparent); --w-2: color-mix(in srgb, var(--accent) 18%, transparent); --w-3: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: none;
+}
+html:not([data-palette="onetask"]) .app-wall::after { background: var(--w-veil); }
+html:not([data-palette="onetask"]) .app-wall .login-tile { background: var(--w-tile); box-shadow: -.6em 1em 1.5em -.7em var(--w-shadow); }
+html:not([data-palette="onetask"]) .app-wall .login-task { border-color: var(--w-1); }
+html:not([data-palette="onetask"]) .app-wall .login-task[data-state] i { border-color: var(--w-2); }
+html:not([data-palette="onetask"]) .app-wall .login-task[data-state=done] i { background: var(--w-2); }
+html:not([data-palette="onetask"]) .app-wall :is(.login-task[data-state] em, .login-cal [data-day=past]) { background: var(--w-2); }
+html:not([data-palette="onetask"]) .app-wall :is(.login-task[data-state=due] em, .login-cal span:not([data-day])) { background: var(--w-1); }
+html:not([data-palette="onetask"]) .app-wall .login-cal [data-day=today] { background: var(--w-3); }
+html:not([data-palette="onetask"]) .app-wall .login-bars span { background: var(--accent); }
+html:not([data-palette="onetask"]) .app-wall .login-bars span:last-child { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+html:not([data-palette="onetask"]) .app-wall .login-donut { background: conic-gradient(var(--accent) 0 58%, color-mix(in srgb, var(--accent) 60%, transparent) 0 80%, color-mix(in srgb, var(--accent) 30%, transparent) 0); }
+/* Panels that were see-through glass are solid, so no card shows behind text */
+html.dark:not([data-palette="onetask"]) { --surface: var(--surface-solid); --sidebar: var(--surface-solid); }
+html[data-palette="mac"]:not(.dark) { --surface: #ffffff; --sidebar: #f8f8fa; }
 
 /* Navigation, buttons and small text accents */
 html[data-palette="onetask"] .bg-sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -60,22 +86,22 @@ html[data-palette="onetask"] .mac-menu [role="menuitem"]:hover { background: var
 .ot-team { color: var(--ot-orange, var(--muted)); }
 
 /* Fields */
-html[data-palette="onetask"]:not(.dark) .mac-search { background: #fff; border-color: var(--line); }
+html[data-palette]:not(.dark) .mac-search { background: #fff; border-color: var(--line); }
 html[data-palette="onetask"]:not(.dark) .mac-field { border-color: #c3d2e4; box-shadow: none; }
 html[data-palette="onetask"] :is(.mac-field, .mac-search):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 html[data-palette="onetask"] :is(.mac-field, .mac-search):focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
 
 /* Segmented controls sit on the sky */
-html[data-palette="onetask"]:not(.dark) .seg-track { background: rgb(255 255 255 / .75); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-palette]:not(.dark) .seg-track { background: rgb(255 255 255 / .75); box-shadow: inset 0 0 0 1px var(--line); }
 html[data-palette="onetask"] .seg-on { background: var(--brand); color: #fff; box-shadow: 0 6px 12px -8px rgb(20 99 180 / .9); }
 
 /* Pages that filled the whole window with white: let the sky through, and show list + details as two floating cards */
 .page-pane { background: var(--surface); }
-html[data-palette="onetask"] .page-pane { background: transparent; }
+html[data-palette] .page-pane { background: transparent; }
 @media (min-width: 1024px) {
-  html[data-palette="onetask"] .split-view { gap: 14px; padding: 6px 16px 14px; }
-  html[data-palette="onetask"] .split-view > :is(section, aside) { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); }
-  html[data-palette="onetask"] .page-side { margin: 6px 16px 14px 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-card); }
+  html[data-palette] .split-view { gap: 14px; padding: 6px 16px 14px; }
+  html[data-palette] .split-view > :is(section, aside) { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); }
+  html[data-palette] .page-side { margin: 6px 16px 14px 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-card); }
 }
 
 /* Chat */
@@ -84,11 +110,11 @@ html[data-palette="onetask"]:not(.dark) .ios {
   --ios-fill: rgb(20 99 180 / .09); --ios-fill2: rgb(20 99 180 / .17); --ios-sep: rgb(16 52 104 / .18); --ios-bubble-in: #e6eff9; --ios-bar: rgb(255 255 255 / .92); --ios-sheet: rgb(240 246 252 / .98);
 }
 html[data-palette="onetask"]:not(.dark) .ios .bg-success { background: #2a9a63; }
-@media (min-width: 1024px) { html[data-palette="onetask"] .ot-chat:not(.ot-chat-full) { height: calc(100% - 20px); margin: 6px 16px 14px; } }
+@media (min-width: 1024px) { html[data-palette] .ot-chat:not(.ot-chat-full) { height: calc(100% - 20px); margin: 6px 16px 14px; } }
 
 /* Calendar, timeline, charts and board columns: white panels on the sky */
-html[data-palette="onetask"] .ot-panel { background: var(--surface); box-shadow: var(--shadow-card); }
-html[data-palette="onetask"]:not(.dark) .ot-lane:not(.bg-accent-soft) { background: rgb(255 255 255 / .62); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-palette] .ot-panel { background: var(--surface); box-shadow: var(--shadow-card); }
+html[data-palette]:not(.dark) .ot-lane:not(.bg-accent-soft) { background: rgb(255 255 255 / .62); box-shadow: inset 0 0 0 1px var(--line); }
 html[data-palette="onetask"]:not(.dark) .page-pane .border-dashed { border-color: #a9c0da; }
 html[data-palette="onetask"]:not(.dark) .ot-panel [class*="color-mix"] { background: #e6f0fb; }
 html[data-palette="onetask"] .ot-panel button.absolute.bg-surface-2 { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--text); }

@@ -3,7 +3,7 @@ import '../pages/login.css';
 
 /**
  * Page background inside the app: the sign-in page's tilted finance cards, but still, faded and without any words, so nothing
- * competes with the page on top. Pure decoration (hidden from screen readers). Colours are in onetask.css; only the OneTask theme shows it.
+ * competes with the page on top. Pure decoration (hidden from screen readers). Colours are in onetask.css: every theme tints it.
  */
 type Kind = 'tasks' | 'donut' | 'bars' | 'calendar' | 'line';
 const COLUMNS: Kind[][] = [
