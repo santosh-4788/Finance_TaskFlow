@@ -10,6 +10,8 @@ export type CallParticipant = {
   name: string
   code: string | null
   state: CallPartState
+  /** False while the call has not reached any of their screens (not signed in, offline). Older API builds send nothing. */
+  ringing?: boolean
   invitedUtc: string
   answeredUtc: string | null
   leftUtc: string | null
@@ -33,6 +35,9 @@ export type Call = {
   serverUtc: string
   participants: CallParticipant[]
 }
+
+/** Being called and the call is on their screen. Until then it is only "Calling", like WhatsApp. */
+export const isRinging = (p: CallParticipant) => p.state === 'RINGING' && p.ringing !== false
 
 export type CallConnection = { url: string; token: string; identity: string; expiresUtc: string }
 export type CallWithConnection = { call: Call; connection: CallConnection | null }

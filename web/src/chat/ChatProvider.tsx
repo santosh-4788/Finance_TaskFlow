@@ -18,8 +18,8 @@ type ChatContextValue = {
   preferences: ChatPreferences | null
   /** Subscribe to a server push ("message.new", "conversation.updated", "receipt", "presence", "typing", …, plus "reconnected"). */
   on: <T>(event: string, handler: (payload: T) => void) => () => void
-  /** Send a hub signal (typing / delivered); silently ignored while offline. */
-  signal: (method: 'Typing' | 'Delivered', ...args: unknown[]) => void
+  /** Send a hub signal (typing / delivered / ringing); silently ignored while offline. */
+  signal: (method: 'Typing' | 'Delivered' | 'Ringing', ...args: unknown[]) => void
   refreshStatus: () => void
   setPreferences: (p: ChatPreferences) => void
   /** Conversation open on screen (no sound or badge bump for it). */
@@ -188,7 +188,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [enabled, meId, refreshStatus])
 
   const on = useCallback(<T,>(event: string, handler: (payload: T) => void) => onEvent(handlers.current, event, handler), [])
-  const signal = useCallback((method: 'Typing' | 'Delivered', ...args: unknown[]) => {
+  const signal = useCallback((method: 'Typing' | 'Delivered' | 'Ringing', ...args: unknown[]) => {
     send(hub.current, method, ...args)
   }, [])
   const setPreferences = useCallback((p: ChatPreferences) => setStatus((s) => (s?.enabled ? { ...s, preferences: p } : s)), [])

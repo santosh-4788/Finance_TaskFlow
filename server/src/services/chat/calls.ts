@@ -43,6 +43,8 @@ const connection = (c: CallRow, me: ChatMe) => ({
 // ---- Data ---------------------------------------------------------------------------------------------------------------
 type CallRow = { id: number; publicId: string; conversationId: number; conv: string; convName: string | null; convType: string; type: string; media: string; startedById: number; roomName: string; status: string; createdAt: Date; answeredAt: Date | null; endedAt: Date | null; endReason: string | null };
 type PartRow = { userId: number; name: string; code: string | null; state: string; invitedAt: Date; answeredAt: Date | null; joinedAt: Date | null; lastConnectedAt: Date | null; leftAt: Date | null };
+/** Who has the call on a screen right now (their browser said so): the caller sees "Ringing", until then "Calling". In memory, like the connections. */
+const reached = new Map<number, Set<number>>();
 const open = (c: { status: string }) => c.status === 'RINGING' || c.status === 'ACTIVE';
 const loadCall = async (id: number, db: Db = prisma) => (await one<CallRow>(S`SELECT c.id, LOWER(CONVERT(CHAR(36), c.publicId)) publicId, c.conversationId, LOWER(CONVERT(CHAR(36), v.publicId)) conv, v.name convName, v.type convType, c.type, c.media, c.startedById, c.roomName, c.status, c.createdAt, c.answeredAt, c.endedAt, c.endReason
   FROM TRN_ChatCall c JOIN TRN_ChatConversation v ON v.id = c.conversationId WHERE c.id = ${id}`, db))!;
@@ -52,7 +54,7 @@ const toDto = (c: CallRow, parts: PartRow[]) => {
   return {
     id: c.publicId, type: c.type, media: c.media, status: c.status, conversationId: c.conv, conversationType: c.convType, title: c.type === 'GROUP' || c.convType === 'GROUP' ? c.convName ?? 'Group call' : null,
     startedBy: by ? { id: String(by.userId), name: by.name, code: by.code } : null, createdUtc: c.createdAt, answeredUtc: c.answeredAt, endedUtc: c.endedAt, endReason: c.endReason, serverUtc: new Date(),
-    participants: parts.map((p) => ({ id: String(p.userId), name: p.name, code: p.code, state: p.state, invitedUtc: p.invitedAt, answeredUtc: p.answeredAt, leftUtc: p.leftAt, connected: p.state === 'ACCEPTED' && !!p.lastConnectedAt && Date.now() - p.lastConnectedAt.getTime() < 20_000 })),
+    participants: parts.map((p) => ({ id: String(p.userId), name: p.name, code: p.code, state: p.state, ringing: p.state === 'RINGING' && !!reached.get(c.id)?.has(p.userId), invitedUtc: p.invitedAt, answeredUtc: p.answeredAt, leftUtc: p.leftAt, connected: p.state === 'ACCEPTED' && !!p.lastConnectedAt && Date.now() - p.lastConnectedAt.getTime() < 20_000 })),
   };
 };
 const dtoOf = async (id: number) => toDto(await loadCall(id), await loadParts(id));
@@ -86,6 +88,7 @@ export async function finish(id: number, reason: string) {
     return { c, missed: missed.map((m) => m.userId), from, messageId };
   });
   if (!done) return;
+  reached.delete(id);
   await missedBell(done.c, done.missed, done.from);
   await pushMessage(done.c.conversationId, 'message.new', done.messageId);
   // Before the room closes, so browsers learn why the call ended.
@@ -203,11 +206,19 @@ export async function invite(me: ChatMe, callId: unknown, ids: unknown) {
     }
     await exec(S`UPDATE TRN_ChatCall SET type = 'GROUP' WHERE id = ${x.id}`, tx);
   });
+  for (const u of adding) reached.get(x.id)?.delete(u);
   await missedBell(await loadCall(x.id), [...busy], me.name);
   const dto = await dtoOf(x.id);
   push(adding.filter((u) => !busy.has(u)), 'call.incoming', dto);
   await pushCall(x.id);
   return dto;
+}
+/** A browser of someone being called has received the call and is showing it. */
+export async function ringing(userId: number, callId: string) {
+  const c = await one<{ id: number }>(S`SELECT c.id FROM TRN_ChatCall c JOIN TRN_ChatCallParticipant p ON p.callId = c.id AND p.userId = ${userId} WHERE c.publicId = ${uuidOr404(callId, 'Call')} AND c.status IN ('RINGING','ACTIVE') AND p.state = 'RINGING'`);
+  if (!c || reached.get(c.id)?.has(userId)) return;
+  reached.set(c.id, (reached.get(c.id) ?? new Set<number>()).add(userId));
+  await pushCall(c.id);
 }
 export async function token(me: ChatMe, callId: unknown) {
   needCalls();

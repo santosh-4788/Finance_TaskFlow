@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import type { VideoTrack } from 'livekit-client'
 import { appSpeaker } from './kit/bridge'
-import type { Call, CallParticipant } from './calls'
+import { isRinging, type Call, type CallParticipant } from './calls'
 import { errorMessage } from './api'
 import { Avatar } from './kit/Avatar'
 import { Button } from './kit/Button'
@@ -207,7 +207,7 @@ function ActivePanel({ a, meId, phone }: { a: ActiveCall; meId: string | null; p
   const group = !!c.title || people.length > 1
   const status =
     a.phase === 'ended' ? a.endedText ?? 'Call ended'
-      : a.phase === 'calling' ? (people.some((p) => p.state === 'RINGING') ? 'Ringing…' : 'Calling…')
+      : a.phase === 'calling' ? (people.some(isRinging) ? 'Ringing…' : 'Calling…')
         : a.phase === 'connecting' ? 'Connecting…'
           : a.phase === 'reconnecting' ? 'Reconnecting…'
             : null
@@ -232,7 +232,7 @@ function ActivePanel({ a, meId, phone }: { a: ActiveCall; meId: string | null; p
       {c.participants.map((p) => {
         const speaking = a.speaking.some((s) => matchesIdentity(p.id, s))
         const me = p.id === meId
-        const state = p.state === 'ACCEPTED' ? (me && a.muted ? 'Muted' : p.connected || me ? (speaking ? 'Speaking' : '') : 'Joining…') : stateLabel[p.state] ?? ''
+        const state = p.state === 'ACCEPTED' ? (me && a.muted ? 'Muted' : p.connected || me ? (speaking ? 'Speaking' : '') : 'Joining…') : p.state === 'RINGING' && !isRinging(p) ? 'Calling…' : stateLabel[p.state] ?? ''
         return phone ? (
           <li key={p.id} className="flex w-[72px] flex-col items-center gap-1">
             <span className={cn('rounded-full ring-[3px] transition-[box-shadow]', speaking ? 'ring-[#34c759] shadow-[0_0_0_6px_rgb(52_199_89/0.25)]' : 'ring-transparent')}>
@@ -601,7 +601,7 @@ function VideoStage({ a, meId, phone, fit, large }: { a: ActiveCall; meId: strin
   const mine = a.videos.find((v) => v.local)
   const mirror = a.facing === 'user'
   const speaking = (id: string) => a.speaking.some((s) => matchesIdentity(id, s))
-  const stateOf = (p: CallParticipant) => (p.state === 'RINGING' ? 'Ringing…' : !p.connected ? 'Joining…' : null)
+  const stateOf = (p: CallParticipant) => (p.state === 'RINGING' ? (isRinging(p) ? 'Ringing…' : 'Calling…') : !p.connected ? 'Joining…' : null)
 
   if (others.length <= 1) {
     const other = others[0] ?? c.participants.find((p) => p.id !== meId)

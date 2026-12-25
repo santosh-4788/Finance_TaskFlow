@@ -253,6 +253,22 @@ describe.skipIf(!isolated)('calls', () => {
     expect(roomCalls).toContain('DeleteRoom');
     sb.ws.close();
   });
+  it('says ringing only once the call is on their screen', async () => {
+    const id = await direct(a, d);
+    const state = (x: any) => x.participants.find((p: any) => p.id === String(d.user.id)).ringing;
+    const sa = await socket(a);
+    const { call } = (await a.post('/api/chat/calls', { conversationId: id })).body;
+    expect(state(call)).toBe(false); // d is not signed in anywhere
+    sa.ws.send(JSON.stringify({ method: 'Ringing', args: [call.id] })); // the caller cannot say it for them
+    await wait(300);
+    expect(state((await a.get('/api/chat/calls/current')).body.calls[0])).toBe(false);
+    const sd = await socket(d);
+    sd.ws.send(JSON.stringify({ method: 'Ringing', args: [call.id] }));
+    await sa.got('call.updated', (x) => x.id === call.id && state(x) === true);
+    await a.post(`/api/chat/calls/${call.id}/leave`);
+    expect(state(await sa.got('call.ended', (x) => x.id === call.id))).toBe(false);
+    sa.ws.close(); sd.ws.close();
+  });
   it('turns an unanswered call into a missed one, and drops people who vanish', async () => {
     const id = await direct(c, d);
     const { call } = (await c.post('/api/chat/calls', { conversationId: id })).body;

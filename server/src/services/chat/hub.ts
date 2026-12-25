@@ -1,6 +1,6 @@
 /**
  * Live channel for Chat: WebSocket at /api/chat/ws (through the existing IIS /api rule). Signed in with the normal session cookie and
- * accepted only from our own origin. It carries pushes plus two small signals (typing, delivered); every change goes through REST.
+ * accepted only from our own origin. It carries pushes plus three small signals (typing, delivered, ringing); every change goes through REST.
  * Connections are kept in memory: the API runs as a single process.
  */
 import type { IncomingMessage, Server } from 'http';
@@ -10,7 +10,7 @@ import { COOKIE, findSession } from '../../auth/session';
 import { config } from '../../lib/config';
 
 interface Conn { ws: WebSocket; userId: number; token: string; alive: boolean }
-export interface HubHandlers { connected(userId: number): Promise<unknown>; disconnected(userId: number): Promise<unknown>; typing(userId: number, conversationId: string): Promise<unknown>; delivered(userId: number, conversationId: string, seq: number): Promise<unknown>; allowed(userId: number): Promise<boolean> }
+export interface HubHandlers { connected(userId: number): Promise<unknown>; disconnected(userId: number): Promise<unknown>; typing(userId: number, conversationId: string): Promise<unknown>; delivered(userId: number, conversationId: string, seq: number): Promise<unknown>; ringing(userId: number, callId: string): Promise<unknown>; allowed(userId: number): Promise<boolean> }
 
 const conns = new Map<number, Set<Conn>>();
 export const isOnline = (userId: number) => conns.has(userId);
@@ -63,6 +63,7 @@ export function attachHub(server: Server, h: HubHandlers) {
       try { m = JSON.parse(String(raw)); } catch { return; }
       if (m?.method === 'Typing') guard(h.typing(c.userId, String(m.args?.[0])));
       else if (m?.method === 'Delivered') guard(h.delivered(c.userId, String(m.args?.[0]), Number(m.args?.[1])));
+      else if (m?.method === 'Ringing') guard(h.ringing(c.userId, String(m.args?.[0])));
     });
     c.ws.on('close', () => {
       clearInterval(refill);

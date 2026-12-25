@@ -1,6 +1,6 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { LocalVideoTrack, Room as LkRoom, VideoTrack } from 'livekit-client'
-import { callsApi, resolveCallUrl, type Call, type CallConnection } from './calls'
+import { callsApi, isRinging, resolveCallUrl, type Call, type CallConnection } from './calls'
 import { notifyNotificationsChanged } from './kit/bridge'
 import { API_BASE, errorMessage } from './api'
 import { useToast } from './kit/Toast'
@@ -179,6 +179,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const finishedId = useRef<string | null>(null)
   // call.ended can arrive before my own start / accept reply (a very quick decline): remember recent ends.
   const endedCalls = useRef(new Map<string, Call>())
+  // Likewise "it rings at their end" can arrive before the reply to my own start: keep the newest news of a call.
+  const lastUpdate = useRef<Call | null>(null)
 
   const disconnectRoom = useCallback(() => {
     const r = room.current
@@ -333,6 +335,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const begin = useCallback(
     async (call: Call, conn: CallConnection | null, wantVideo = false) => {
       setElsewhere(null)
+      const newer = lastUpdate.current
+      if (newer?.id === call.id && newer.serverUtc > call.serverUtc) call = newer
       call = endedCalls.current.get(call.id) ?? call
       const ended = call.status !== 'RINGING' && call.status !== 'ACTIVE'
       setActive({
@@ -523,6 +527,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }
       }),
       chat.on<Call>('call.updated', (c) => {
+        lastUpdate.current = c
         const me = mine(c)
         setIncoming((list) => (me?.state === 'RINGING' ? list.map((x) => (x.id === c.id ? c : x)) : list.filter((x) => x.id !== c.id)))
         const a = activeRef.current
@@ -549,6 +554,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => offs.forEach((o) => o())
   }, [enabled, meId, chat, finish])
 
+  // Tell the caller that the call is on my screen: their "Calling" becomes "Ringing".
+  useEffect(() => {
+    if (chat.connection !== 'online' || !meId) return
+    for (const c of incoming) if (c.participants.some((p) => p.id === meId && p.state === 'RINGING' && !p.ringing)) chat.signal('Ringing', c.id)
+  }, [incoming, chat.connection, chat.signal, meId])
+
   // Inside the Android app: keep the microphone (and the call) alive while the screen is off or the app is in the
   // background, with the same foreground service the meeting room uses. Sent only when a call starts and ends.
   const inCall = !!active && active.phase !== 'ended'
@@ -563,9 +574,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [inCall])
 
-  // Ringtone (incoming) and ringback (my outgoing call while it rings).
+  // Ringtone (incoming) and ringback (my outgoing call, only once it really rings at the other end).
   const ringingIn = incoming.length > 0
-  const ringingOut = active?.phase === 'calling'
+  const ringingOut = active?.phase === 'calling' && active.call.participants.some((p) => p.id !== meId && isRinging(p))
   useEffect(() => {
     if (ringingIn && ringAllowed && !active) tone.play('incoming')
     else if (ringingOut && ringAllowed) tone.play('outgoing')

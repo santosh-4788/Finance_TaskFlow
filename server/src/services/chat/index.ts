@@ -2,7 +2,7 @@
 import type { Server } from 'http';
 import { config } from '../../lib/config';
 import { announcePresence, exec, loadMe, member, memberIds, S, seqOf, touchLastSeen } from './core';
-import { callWorker } from './calls';
+import { callWorker, ringing } from './calls';
 import { scanWorker } from './files';
 import { attachHub, onlineUsers, push } from './hub';
 import { scheduledWorker } from './scheduled';
@@ -35,6 +35,7 @@ export function startChat(server: Server) {
       connected: async (id) => { await touchLastSeen([id]); await announcePresence([id]); },
       disconnected: async (id) => { await touchLastSeen([id]); await announcePresence([id]); },
       delivered: markDelivered,
+      ringing,
       typing: async (id, conversationId) => {
         const m = await member(conversationId, id);
         const me = await loadMe(id);
