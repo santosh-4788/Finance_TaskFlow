@@ -158,7 +158,6 @@ table thead th { letter-spacing: .02em; }
 .bg-solid { background: var(--surface-solid) !important; }
 .dark .btn-brand { background: #ffffff; color: var(--nav-active-text); box-shadow: 0 6px 18px -6px rgba(0, 0, 0, .5); }
 .dark .btn-brand:hover:not(:disabled) { background: #eafaf5; filter: none; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, .6); }
-.btn-brand { border-radius: 9999px; }
 .dark .text-brand { background: linear-gradient(90deg, #ffffff, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .dark select option { background: #123f3a; color: #f1f7f5; }
 .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }

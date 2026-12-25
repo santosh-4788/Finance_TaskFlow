@@ -70,7 +70,7 @@ export default function TasksPage() {
   const filtered = !!(params.q || activeFilters);
 
   return (
-    <div className="grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
+    <div className="split-view grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
       <section className={clsx('flex min-h-0 flex-col', selected && 'max-lg:hidden')} aria-label={meta.title}>
         <div className="border-b border-line bg-surface px-4 pb-3 pt-4 sm:px-6">
           <div className="flex items-start gap-3">

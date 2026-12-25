@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1c1c1e" />
+    <meta name="theme-color" content="#dbe8f7" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
@@ -18,7 +18,7 @@
     <meta name="format-detection" content="telephone=no" />
     <title>OneTask · OneInsure</title>
     <script>
-      try { if (localStorage.getItem('tf-theme-v2') !== 'light') document.documentElement.classList.add('dark'); } catch (e) { document.documentElement.classList.add('dark'); } /* dark glass is the default mode */ var pal = 'mac'; try { if (localStorage.getItem('tf-look') !== 'mac-1') { localStorage.setItem('tf-look', 'mac-1'); localStorage.setItem('tf-palette', 'mac'); } var v = localStorage.getItem('tf-palette'); if (['ocean','graphite','champagne','rosegold','sapphire','pearl','arctic','mocha','mono'].indexOf(v) >= 0) pal = v; } catch (e) {} document.documentElement.setAttribute('data-palette', pal);
+      /* A new look is shown to everyone once; after that each person's own choice of theme and light / dark is kept. */ var pal = 'onetask'; try { if (localStorage.getItem('tf-look') !== 'onetask-1') { localStorage.setItem('tf-look', 'onetask-1'); localStorage.setItem('tf-palette', 'onetask'); localStorage.setItem('tf-theme-v2', 'light'); } if (localStorage.getItem('tf-theme-v2') === 'dark') document.documentElement.classList.add('dark'); var v = localStorage.getItem('tf-palette'); if (['mac','ocean','graphite','champagne','rosegold','sapphire','pearl','arctic','mocha','mono'].indexOf(v) >= 0) pal = v; } catch (e) {} document.documentElement.setAttribute('data-palette', pal);
     </script>
   </head>
   <body>

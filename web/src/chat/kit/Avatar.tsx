@@ -1,6 +1,6 @@
 import { cn } from './cn'
 
-const palette = ['#2878E5', '#0EA5A4', '#7C3AED', '#1769AA', '#DB2777', '#EA580C', '#16A34A', '#102A43']
+const palette = ['#2878E5', '#0B7A79', '#7C3AED', '#1769AA', '#DB2777', '#C2410C', '#15803D', '#102A43']
 
 export function initials(name: string) {
   const parts = name.trim().split(/\s+/)

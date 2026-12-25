@@ -1,0 +1,79 @@
+/* Sign-in page: a white card over a tilted, slowly drifting wall of finance cards. Its colours are fixed: it never follows the theme
+   picked inside the app. Every class starts with `login-` so nothing here can touch another screen. */
+.login-page {
+  --lg-blue: #1463b4; --lg-ink: #0c1f3d; --lg-muted: #4b5e7a; --lg-line: #c3d2e4; --lg-sky: #dbe8f7;
+  position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-height: 100dvh;
+  padding: clamp(18px, 3.8vh, 38px) clamp(18px, 3.4vw, 60px) 20px; color: var(--lg-ink); color-scheme: light; background: var(--lg-sky);
+}
+.login-brand { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; font-size: 14px; font-weight: 600; }
+.login-team { font-weight: 500; color: #a34f00; }
+.login-main { flex: 1; display: grid; place-items: center; padding: 20px 0; }
+.login-foot { margin: 0; text-align: center; font-size: 13px; font-weight: 500; color: #3c4f6b; }
+
+/* ---- The wall (LoginBoard.tsx). Sized in em, so it grows with the screen ---- */
+.login-wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; font-size: max(13px, 1vw, 1.86vh); user-select: none; pointer-events: none; animation: login-fade 1.1s ease-out both; }
+.login-wall::after { content: ''; position: absolute; inset: 0; background:
+  radial-gradient(42em 9em at 12em 4em, rgb(219 232 247 / .96) 45%, transparent), radial-gradient(38em 32em at 50% 50%, rgb(219 232 247 / .9), transparent),
+  linear-gradient(rgb(219 232 247 / .7), transparent 22%, transparent 70%, var(--lg-sky) 91%); }
+.login-board { position: absolute; left: 50%; top: 50%; display: grid; grid-template-columns: repeat(6, 26em); gap: 1.75em; width: 164.75em; height: 92em; overflow: hidden;
+  transform: translate(calc(-50% + var(--lean-x, 0em)), calc(-50% + var(--lean-y, 0em))) perspective(150em) rotateX(38deg) rotateZ(-24deg); transition: transform .8s cubic-bezier(.2, .8, .3, 1); }
+/* one set is 5 cards of 18em + 1.75em */
+.login-col { padding: 0 .1em; animation: login-drift 95s linear infinite; will-change: transform; }
+.login-col:nth-child(even) { animation-direction: reverse; animation-duration: 120s; }
+.login-tile { height: 18em; margin-bottom: 1.75em; padding: 1.5em 1.6em; overflow: hidden; border-radius: 1.25em; background: #fff; box-shadow: -.6em 1em 1.5em -.7em rgb(27 74 138 / .3); }
+.login-tile > b { display: block; margin-bottom: .75em; font-size: 1.3em; line-height: 1.3; font-weight: 700; }
+.login-task { display: flex; align-items: center; gap: .65em; margin: 0; padding: .7em 0; border-top: 1px solid #e3ebf5; font-size: 1.12em; }
+.login-task i { display: grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; border: 2px solid #b5c6da; font: 700 .85em/1 inherit; font-style: normal; color: transparent; transition: background-color .4s, border-color .4s, color .4s; }
+.login-task em { margin-left: auto; padding: .3em .7em; border-radius: .55em; font-size: .8em; font-style: normal; font-weight: 600; background: #ffe8cf; color: #8a4600; transition: background-color .4s, color .4s; }
+.login-task[data-state=doing] em { background: #e0eefb; color: #0f4f92; }
+.login-task[data-state=done] em { background: #e1f3e8; color: #17663a; }
+.login-task[data-state=done] i { background: var(--lg-blue); border-color: var(--lg-blue); color: #fff; }
+.login-bars { display: flex; gap: 1em; height: 11.8em; }
+.login-bars span { flex: 1; border-radius: .5em; background: #2f86d3; transform-origin: bottom; transform: scaleY(var(--v)); transition: transform 1.1s cubic-bezier(.3, .9, .3, 1); }
+.login-bars span:last-child { background: #ff9a3d; }
+.login-donut { width: 11.4em; height: 11.4em; margin: 0 auto; border-radius: 50%; background: conic-gradient(var(--lg-blue) 0 58%, #6cc4f5 0 80%, #ff9a3d 0); -webkit-mask: radial-gradient(closest-side, transparent 62%, #000 63%); mask: radial-gradient(closest-side, transparent 62%, #000 63%); }
+.login-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: .4em; }
+.login-cal span { display: grid; place-items: center; height: 2.05em; border-radius: .5em; background: #f0f5fb; }
+.login-cal [data-day=past] { background: #cfe5f9; }
+.login-cal [data-day=today] { background: #ff9a3d; font-weight: 700; }
+.login-line { display: block; width: 100%; overflow: visible; }
+.login-line path { fill: none; stroke: var(--lg-blue); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; animation: login-draw 2.6s .3s ease-out both; }
+
+/* ---- The card ---- */
+.login-panel { width: 100%; max-width: 26.5rem; padding: clamp(24px, 4vh, 40px) clamp(22px, 2.4vw, 38px); border-radius: 22px; background: #fff; box-shadow: 0 24px 60px -18px rgb(16 52 104 / .28), 0 4px 14px rgb(16 52 104 / .07); animation: login-rise .7s cubic-bezier(.2, .8, .2, 1) both; }
+.login-title { margin: 0; font-size: 2rem; line-height: 1.15; font-weight: 700; letter-spacing: -.025em; }
+.login-sub { margin: 6px 0 clamp(16px, 2.8vh, 26px); color: var(--lg-muted); }
+.login-form { display: grid; gap: clamp(13px, 2.1vh, 20px); }
+.login-label { display: block; margin-bottom: 7px; font-size: 14px; font-weight: 600; }
+.login-field { position: relative; display: block; }
+.login-field > svg { position: absolute; left: 16px; top: 50%; width: 18px; height: 18px; translate: 0 -50%; color: #6d82a0; pointer-events: none; transition: color .2s; }
+.login-field:focus-within > svg { color: var(--lg-blue); }
+.login-input { width: 100%; height: 54px; padding: 0 16px 0 46px; border: 1px solid var(--lg-line); border-radius: 12px; background: #fff; color: var(--lg-ink); font-size: 16px; transition: border-color .2s, box-shadow .2s; }
+.login-input-pass { padding-right: 54px; }
+.login-input::placeholder { color: #64768f; opacity: 1; }
+.login-input:hover { border-color: #8fa8c6; }
+.login-input:focus { outline: none; border-color: var(--lg-blue); box-shadow: 0 0 0 4px rgb(20 99 180 / .16); }
+.login-input:-webkit-autofill { -webkit-text-fill-color: var(--lg-ink); caret-color: var(--lg-ink); box-shadow: inset 0 0 0 60px #eef5fc; }
+.login-eye { position: absolute; right: 6px; top: 50%; width: 42px; height: 42px; translate: 0 -50%; display: grid; place-items: center; border-radius: 9px; color: var(--lg-muted); }
+.login-eye:hover { background: #edf3fa; color: var(--lg-ink); }
+.login-eye:focus-visible, .login-submit:focus-visible { outline: 3px solid #ff9a3d; outline-offset: 2px; }
+.login-caps { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; font-weight: 500; color: #8a4600; }
+.login-error { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #fdeceb; color: #a3211b; font-size: 14px; line-height: 1.45; }
+.login-error svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.login-submit { display: flex; align-items: center; justify-content: center; gap: 10px; height: 54px; margin-top: 4px; border-radius: 12px; background: var(--lg-blue); color: #fff; font-size: 16px; font-weight: 600; box-shadow: 0 14px 26px -14px rgb(20 99 180 / .8); transition: background-color .2s, transform .1s; }
+.login-submit:hover:not(:disabled) { background: #0f5298; }
+.login-submit:active:not(:disabled) { transform: translateY(1px); }
+.login-submit:disabled { cursor: progress; background: #3f7fbe; }
+.login-submit svg { width: 18px; height: 18px; transition: transform .25s; }
+.login-submit:hover svg { transform: translateX(4px); }
+.login-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgb(255 255 255 / .35); border-top-color: #fff; animation: login-turn .8s linear infinite; }
+.login-help { margin: clamp(16px, 2.6vh, 24px) 0 0; padding-top: clamp(14px, 2.2vh, 20px); border-top: 1px solid #e3ebf5; text-align: center; font-size: 14px; line-height: 1.5; color: var(--lg-muted); }
+.login-help b { display: block; font-weight: 600; color: var(--lg-ink); }
+@media (max-height: 700px) { .login-input, .login-submit { height: 48px; } .login-title { font-size: 1.65rem; } }
+
+@keyframes login-turn { to { transform: rotate(1turn); } }
+@keyframes login-drift { to { transform: translateY(-98.75em); } }
+@keyframes login-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes login-fade { from { opacity: 0; } }
+@keyframes login-rise { from { opacity: 0; transform: translateY(18px); } }
+@media (prefers-reduced-motion: reduce) { .login-page *, .login-page *::after { animation: none !important; transition: none !important; } }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export const PALETTES = [
+  { id: 'onetask', name: 'OneTask', swatch: ['#1463b4', '#7fcaf5', '#ff9a3d'] },
   { id: 'mac', name: 'macOS', swatch: ['#1c1c1e', '#0a84ff', '#64d2ff'] },
   { id: 'ocean', name: 'Ocean', swatch: ['#0f2f4f', '#38bdf8', '#7cc8ff'] },
   { id: 'graphite', name: 'Graphite gold', swatch: ['#22252b', '#d4af37', '#e7c873'] },
@@ -15,7 +16,7 @@ export const PALETTES = [
 const IDS: string[] = PALETTES.map((p) => p.id);
 export type PaletteId = (typeof PALETTES)[number]['id'];
 
-const read = (): PaletteId => { try { const v = localStorage.getItem('tf-palette') ?? ''; return (IDS.includes(v) ? v : 'mac') as PaletteId; } catch { return 'mac'; } };
+const read = (): PaletteId => { try { const v = localStorage.getItem('tf-palette') ?? ''; return (IDS.includes(v) ? v : 'onetask') as PaletteId; } catch { return 'onetask'; } };
 const listeners = new Set<(p: PaletteId) => void>();
 
 export function setPalette(p: PaletteId) {

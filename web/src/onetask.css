@@ -1,0 +1,83 @@
+/* "OneTask" look (default): the sign-in page's sky, white, OneInsure blue and orange on every screen, light and dark.
+   Only colours and shapes. The other palettes in the theme picker are untouched. */
+html[data-palette="onetask"]:not(.dark) {
+  --bg: #dbe8f7; --surface: #ffffff; --surface-2: #ebf3fb; --surface-solid: #ffffff; --line: #d3e0ee;
+  --text: #0c1f3d; --muted: #4b5e7a;
+  --accent: #1463b4; --accent-soft: #d3e6fa; --accent-text: #ffffff; --gold: #ff9a3d; --mint: #17663a;
+  --danger: #b3261e; --danger-soft: #fdeceb; --warn: #8a4600; --warn-soft: #ffe8cf; --ok: #17663a; --ok-soft: #e1f3e8; --switch-on: #1463b4;
+  --brand: #1463b4; --brand-soft: linear-gradient(120deg, #e6f1fc, #fff4e8); --sidebar: #ffffff; --nav-active-text: #ffffff;
+  --shadow-card: 0 1px 2px rgb(16 52 104 / .05), -4px 14px 26px -16px rgb(27 74 138 / .38);
+  --shadow-pop: 0 24px 60px -18px rgb(16 52 104 / .36), 0 4px 14px rgb(16 52 104 / .08);
+  --chart-1: #1463b4; --chart-2: #e87a1a; --chart-grid: #e3ebf5;
+  --ot-orange: #a34f00; --ot-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1800' height='1100'%3E%3Cpattern id='p' width='330' height='225' patternUnits='userSpaceOnUse' patternTransform='rotate(-22) skewX(16)'%3E%3Crect x='11' y='11' width='308' height='203' rx='17' fill='%23fff' fill-opacity='.24'/%3E%3C/pattern%3E%3Crect width='100%25' height='100%25' fill='url(%23p)'/%3E%3C/svg%3E");
+}
+html[data-palette="onetask"].dark {
+  --bg: #0a1630; --surface: #12213e; --surface-2: rgb(148 184 232 / .13); --surface-solid: #15264a; --line: rgb(190 212 245 / .16);
+  --text: #f4f7fc; --muted: #b3c3da;
+  --accent: #7dbdf4; --accent-soft: rgb(108 180 245 / .17); --accent-text: #08182f; --accent-fill: #1b6dc0; --gold: #ffb46e; --mint: #7fdca9;
+  --danger: #ff9a92; --danger-soft: rgb(255 110 100 / .17); --danger-ink: #350806; --warn: #ffbe82; --warn-soft: rgb(255 154 61 / .17);
+  --ok: #7fdca9; --ok-soft: rgb(88 205 145 / .16); --ok-ink: #04240f; --switch-on: #1b6dc0;
+  --brand: #1b6dc0; --brand-soft: linear-gradient(120deg, rgb(47 134 211 / .2), rgb(255 154 61 / .12)); --sidebar: #0f1d39; --nav-active-text: #ffffff;
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / .05), 0 14px 28px -18px rgb(0 0 0 / .8);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / .08), 0 28px 64px -16px rgb(0 0 0 / .8);
+  --chart-1: #4a9be6; --chart-2: #f08a35; --chart-grid: rgb(190 212 245 / .14);
+  --ot-orange: #ffbe82; --ot-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1800' height='1100'%3E%3Cpattern id='p' width='330' height='225' patternUnits='userSpaceOnUse' patternTransform='rotate(-22) skewX(16)'%3E%3Crect x='11' y='11' width='308' height='203' rx='17' fill='%23a9cdfa' fill-opacity='.035'/%3E%3C/pattern%3E%3Crect width='100%25' height='100%25' fill='url(%23p)'/%3E%3C/svg%3E");
+}
+html[data-palette="onetask"] { --sys-red: #dc4c43; --sys-orange: #f08a2c; --sys-yellow: #e0a21b; --sys-green: #2a9a63; --sys-teal: #2f9fd0; --sys-blue: #1463b4; --sys-indigo: #4a5fc4; --sys-purple: #7a5ac0; --sys-pink: #c94f7f; --sys-gray: #71839c; }
+html[data-palette="onetask"].dark { --sys-blue: #2f86d3; }
+
+/* Page: sky with the sign-in page's tilted cards, very faint */
+html[data-palette="onetask"]:not(.dark) body { background: radial-gradient(70vmax 46vmax at 62% 34%, rgb(219 232 247 / .8), transparent), var(--ot-tile) center / cover, var(--bg); }
+html[data-palette="onetask"].dark body { background: var(--ot-tile) center / cover, radial-gradient(60vmax 52vmax at 80% 10%, #15376d, #0a1630 60%, #070e1f); }
+
+/* Navigation, buttons and small text accents */
+html[data-palette="onetask"] .bg-sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-palette="onetask"] .mac-nav.is-active { background: var(--brand); color: #fff; box-shadow: 0 10px 18px -12px rgb(20 99 180 / .9); }
+html[data-palette="onetask"] .btn-brand, html[data-palette="onetask"].dark .btn-brand { background: var(--brand); color: #fff; box-shadow: 0 10px 20px -12px rgb(20 99 180 / .85); }
+html[data-palette="onetask"] .btn-brand:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 84%, #000); filter: none; }
+html[data-palette="onetask"] .btn-plain { border: 1px solid var(--line); }
+html[data-palette="onetask"] .eyebrow { color: var(--ot-orange); }
+html[data-palette="onetask"] .text-brand { background: none; color: var(--ot-orange); }
+html[data-palette="onetask"].dark select option { background: var(--surface-solid); color: var(--text); }
+html[data-palette="onetask"] .mac-menu [role="menuitem"]:hover { background: var(--accent-soft); color: var(--text); }
+.ot-team { color: var(--ot-orange, var(--muted)); }
+
+/* Fields */
+html[data-palette="onetask"]:not(.dark) .mac-search { background: #fff; border-color: var(--line); }
+html[data-palette="onetask"]:not(.dark) .mac-field { border-color: #c3d2e4; box-shadow: none; }
+html[data-palette="onetask"] :is(.mac-field, .mac-search):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+html[data-palette="onetask"] :is(.mac-field, .mac-search):focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* Segmented controls sit on the sky */
+html[data-palette="onetask"]:not(.dark) .seg-track { background: rgb(255 255 255 / .75); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-palette="onetask"] .seg-on { background: var(--brand); color: #fff; box-shadow: 0 6px 12px -8px rgb(20 99 180 / .9); }
+
+/* Pages that filled the whole window with white: let the sky through, and show list + details as two floating cards */
+.page-pane { background: var(--surface); }
+html[data-palette="onetask"] .page-pane { background: transparent; }
+@media (min-width: 1024px) {
+  html[data-palette="onetask"] .split-view { gap: 14px; padding: 6px 16px 14px; }
+  html[data-palette="onetask"] .split-view > :is(section, aside) { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); }
+  html[data-palette="onetask"] .page-side { margin: 6px 16px 14px 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-card); }
+}
+
+/* Chat */
+html[data-palette="onetask"]:not(.dark) .ios {
+  --ios-label: #0c1f3d; --ios-label2: rgb(12 31 61 / .68); --ios-label3: rgb(12 31 61 / .36); --ios-gray: #62748d; --ios-gray4: #c3d2e4; --ios-gray5: #dfe9f5; --ios-gray6: #edf4fb;
+  --ios-fill: rgb(20 99 180 / .09); --ios-fill2: rgb(20 99 180 / .17); --ios-sep: rgb(16 52 104 / .18); --ios-bubble-in: #e6eff9; --ios-bar: rgb(255 255 255 / .92); --ios-sheet: rgb(240 246 252 / .98);
+}
+html[data-palette="onetask"]:not(.dark) .ios .bg-success { background: #2a9a63; }
+@media (min-width: 1024px) { html[data-palette="onetask"] .ot-chat:not(.ot-chat-full) { height: calc(100% - 20px); margin: 6px 16px 14px; } }
+
+/* Calendar, timeline, charts and board columns: white panels on the sky */
+html[data-palette="onetask"] .ot-panel { background: var(--surface); box-shadow: var(--shadow-card); }
+html[data-palette="onetask"]:not(.dark) .ot-lane:not(.bg-accent-soft) { background: rgb(255 255 255 / .62); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-palette="onetask"]:not(.dark) .page-pane .border-dashed { border-color: #a9c0da; }
+html[data-palette="onetask"]:not(.dark) .ot-panel [class*="color-mix"] { background: #e6f0fb; }
+html[data-palette="onetask"] .ot-panel button.absolute.bg-surface-2 { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--text); }
+
+/* Small texts that need more contrast */
+html[data-palette="onetask"] .mac-nav.is-active span.tabular-nums:not(.bg-danger) { background: #fff; color: #1463b4; }
+html[data-palette="onetask"]:not(.dark) :is(.pc-gold, .pc-orange) { --pc: #80520a; }
+html[data-palette="onetask"]:not(.dark) .ios .ios-btn-tinted { color: #0f4f92; }
+html[data-palette="onetask"].dark .ios { --ios-gray: #a3b5cf; --ios-gray2: #7f93b0; --ios-gray4: #3d527a; --ios-gray5: #243a66; --ios-bubble-in: #263b63; }

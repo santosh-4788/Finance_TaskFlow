@@ -14,7 +14,7 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
       type={type}
       disabled={disabled || loading}
       className={clsx(
-        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium tracking-[-.005em] transition-all active:scale-[.97] disabled:opacity-50 disabled:active:scale-100 select-none whitespace-nowrap',
+        'inline-flex items-center justify-center gap-1.5 rounded-[11px] font-medium tracking-[-.005em] transition-all active:scale-[.97] disabled:opacity-50 disabled:active:scale-100 select-none whitespace-nowrap',
         size === 'sm' ? 'h-8 px-3.5 text-[13px]' : 'h-9 px-4 text-[13.5px]',
         variant === 'primary' && 'btn-brand',
         variant === 'success' && 'bg-ok text-ok-ink hover:brightness-110',

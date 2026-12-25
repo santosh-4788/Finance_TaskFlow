@@ -62,7 +62,7 @@ export default function ProjectsPage() {
   return (
     <div className="grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]" style={selected ? undefined : { gridTemplateColumns: 'minmax(0,1fr)' }}>
       <section className={clsx('flex min-h-0 flex-col', selected && 'max-lg:hidden')} aria-label="Projects & Tasks">
-        <div className="min-h-0 flex-1 overflow-y-auto bg-surface">
+        <div className="min-h-0 flex-1 overflow-y-auto page-pane">
           <header className="px-4 pt-5 sm:px-6">
             <div className="flex items-start gap-3">
               <span className="icon-badge mt-1 size-12 shrink-0"><Target className="size-6" /></span>
@@ -103,7 +103,7 @@ export default function ProjectsPage() {
       </section>
 
       {selected && (
-        <aside className="min-h-0 border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 panel-safe max-lg:bg-solid" aria-label="Task details">
+        <aside className="page-side min-h-0 border-l border-line max-lg:fixed max-lg:inset-0 max-lg:z-30 panel-safe max-lg:bg-solid" aria-label="Task details">
           <div className="h-full anim-slide bg-surface"><TaskDetail key={selected} id={selected} onClose={() => set({ task: null })} /></div>
         </aside>
       )}
@@ -579,7 +579,7 @@ function Board({ items, selected, onSelect, showClosed }: { items: ProjectTask[]
             <section key={c.id} aria-label={`${c.label}, ${cards.length} tasks`}
               onDragOver={(e) => { e.preventDefault(); setOver(c.id); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === c.id ? null : o)); }}
               onDrop={(e) => { e.preventDefault(); void drop(c.id, Number(e.dataTransfer.getData('text/plain')) || undefined); }}
-              className={clsx('flex min-h-[16rem] flex-col rounded-xl bg-surface-2/60 p-2 transition-colors', over === c.id && 'bg-accent-soft ring-2 ring-accent/40')}>
+              className={clsx('ot-lane flex min-h-[16rem] flex-col rounded-xl bg-surface-2/60 p-2 transition-colors', over === c.id && 'bg-accent-soft ring-2 ring-accent/40')}>
               <h3 className="flex items-center gap-2 px-1.5 pb-2 pt-1 text-sm font-semibold"><span className={clsx('size-2 rounded-full', c.dot)} />{c.label}<span className="font-normal text-muted">{cards.length}</span></h3>
               <ul className="stagger flex flex-col gap-2">
                 {cards.map((t) => (
@@ -642,7 +642,7 @@ function InsightViews({ view, projectId }: { view: 'throughput' | 'delay' | 'loa
   const d = q.data!;
   return (
     <div className={clsx('space-y-4 px-4 py-4 sm:px-6', q.isFetching && 'opacity-70')}>
-      <div className="flex justify-end -mb-2"><ViewDownload view={view} params={{ projectId, weeks: view === 'throughput' ? weeks : undefined }} label="Download data" /></div>
+      <div className="flex justify-end"><ViewDownload view={view} params={{ projectId, weeks: view === 'throughput' ? weeks : undefined }} label="Download data" /></div>
       {view === 'throughput' && (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -656,7 +656,7 @@ function InsightViews({ view, projectId }: { view: 'throughput' | 'delay' | 'loa
             <Stat label="This week" value={d.throughput.reduce((s, t) => s + t.counts[t.counts.length - 1], 0)} />
             <Stat label="Teams contributing" value={d.throughput.length} />
           </div>
-          <div className="rounded-2xl border border-line"><ThroughputChart weeks={d.weeks} series={d.throughput} /></div>
+          <div className="ot-panel rounded-2xl border border-line"><ThroughputChart weeks={d.weeks} series={d.throughput} /></div>
         </>
       )}
       {view === 'delay' && (
@@ -667,7 +667,7 @@ function InsightViews({ view, projectId }: { view: 'throughput' | 'delay' | 'loa
             <Stat label="Late tasks" value={d.delay.reduce((s, t) => s + t.late, 0)} tone={d.delay.some((t) => t.late) ? 'warn' : undefined} />
             <Stat label="Tasks measured" value={d.delay.reduce((s, t) => s + t.total, 0)} />
           </div>
-          <div className="rounded-2xl border border-line">
+          <div className="ot-panel rounded-2xl border border-line">
             <h3 className="px-4 pt-3 text-sm font-semibold">Average delay (days)</h3>
             <HBars rows={d.delay.map((t) => ({ label: t.team, value: t.avgDelayDays, sub: `${t.late} of ${t.total} late` }))} format={(n) => `${n.toFixed(1)} d`} empty="No finished or overdue work yet" />
             {d.delay.length > 0 && (
@@ -682,7 +682,7 @@ function InsightViews({ view, projectId }: { view: 'throughput' | 'delay' | 'loa
       {view === 'load' && (
         <>
           <p className="text-sm text-muted">Unfinished work per person: to do, in progress and waiting for review.</p>
-          <div className="rounded-2xl border border-line"><LoadChart rows={d.load} /></div>
+          <div className="ot-panel rounded-2xl border border-line"><LoadChart rows={d.load} /></div>
         </>
       )}
     </div>

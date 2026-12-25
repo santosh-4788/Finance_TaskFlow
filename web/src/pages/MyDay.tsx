@@ -66,7 +66,7 @@ export default function MyDay() {
         {/* Hero: large title, like the top of an Apple app */}
         <header className="flex flex-wrap items-end gap-x-6 gap-y-4 px-1 pt-1">
           <div className="min-w-0 flex-1 basis-72">
-            <p className="text-[13px] font-semibold text-accent">{dateLabel}</p>
+            <p className="eyebrow">{dateLabel}</p>
             <h1 className="mt-0.5 text-[28px] font-bold leading-tight tracking-[-.025em] sm:text-[34px]">{greeting()}, {user?.name.split(' ')[0]}</h1>
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13.5px] text-muted">
               <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[12px] font-semibold text-accent"><Sparkles className="size-3" />{ROLE[d.role].label}</span>

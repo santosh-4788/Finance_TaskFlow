@@ -79,7 +79,7 @@ export function CalendarView({ items, selected, onSelect, exportParams = {} }: V
         <Button size="sm" aria-label="Next month" onClick={() => shift(1)}><ChevronRight className="size-4" /></Button>
       </div>
       <div className="overflow-x-auto">
-        <div className="grid min-w-[760px] grid-cols-7 overflow-hidden rounded-xl border border-line" role="grid" aria-label={`${MONTHS[mo - 1]} ${y}`}>
+        <div className="grid min-w-[760px] grid-cols-7 ot-panel overflow-hidden rounded-xl border border-line" role="grid" aria-label={`${MONTHS[mo - 1]} ${y}`}>
           {DOW.map((d) => <div key={d} role="columnheader" className="border-b border-line bg-surface-2/60 px-2 py-1.5 text-xs font-medium text-muted">{d}</div>)}
           {days.map((d, i) => {
             const list = byDay.get(d) ?? [];
@@ -159,7 +159,7 @@ export function TimelineView({ items, selected, onSelect, exportParams = {} }: V
         <Button size="sm" aria-label="Earlier" onClick={() => setFrom(addDays(from, -Math.round(z.days / 2)))}><ChevronLeft className="size-4" /></Button>
         <Button size="sm" aria-label="Later" onClick={() => setFrom(addDays(from, Math.round(z.days / 2)))}><ChevronRight className="size-4" /></Button>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="ot-panel overflow-x-auto rounded-xl border border-line">
         <div className="relative" style={{ width: 240 + width }}>
           {/* header */}
           <div className="sticky top-0 z-10 flex border-b border-line bg-solid">

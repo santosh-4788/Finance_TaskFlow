@@ -7,6 +7,7 @@ import { UiProvider } from './components/ui';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import './index.css';
+import './onetask.css';
 
 const qc = new QueryClient({
   defaultOptions: {

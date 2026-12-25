@@ -33,7 +33,7 @@ export default function SeriesDetail() {
   const put = (k: string, v: string | null) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); setSp(n, { replace: true }); };
 
   return (
-    <div className="grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
+    <div className="split-view grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
       <section className={selected ? 'flex min-h-0 flex-col max-lg:hidden' : 'flex min-h-0 flex-col'}>
         <div className="border-b border-line bg-surface p-4 sm:px-6">
           <Link to="/recurring" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft className="size-4" />Recurring tasks</Link>
