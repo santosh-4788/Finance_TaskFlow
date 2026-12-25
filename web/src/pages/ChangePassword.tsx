@@ -1,4 +1,5 @@
 import { PageHeader } from '../components/PageHeader';
+import { AppWall } from '../components/AppWall';
 import { useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -44,6 +45,7 @@ export default function ForcedChangePassword() {
   const { user, signOut } = useAuth();
   return (
     <div className="flex min-h-dvh items-center justify-center p-4">
+      <AppWall />
       <div className="w-full max-w-sm rounded-[22px] border border-line bg-surface p-7 shadow-pop anim-in">
         <p className="eyebrow">Welcome</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">Choose a new password</h1>

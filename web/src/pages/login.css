@@ -1,5 +1,5 @@
 /* Sign-in page: a white card over a tilted, slowly drifting wall of finance cards. Its colours are fixed: it never follows the theme
-   picked inside the app. Every class starts with `login-` so nothing here can touch another screen. */
+   picked inside the app. Every class starts with `login-`; only AppWall.tsx reuses the wall's classes, as the background inside the app. */
 .login-page {
   --lg-blue: #1463b4; --lg-ink: #0c1f3d; --lg-muted: #4b5e7a; --lg-line: #c3d2e4; --lg-sky: #dbe8f7;
   position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-height: 100dvh;

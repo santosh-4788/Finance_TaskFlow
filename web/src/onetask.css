@@ -9,7 +9,7 @@ html[data-palette="onetask"]:not(.dark) {
   --shadow-card: 0 1px 2px rgb(16 52 104 / .05), -4px 14px 26px -16px rgb(27 74 138 / .38);
   --shadow-pop: 0 24px 60px -18px rgb(16 52 104 / .36), 0 4px 14px rgb(16 52 104 / .08);
   --chart-1: #1463b4; --chart-2: #e87a1a; --chart-grid: #e3ebf5;
-  --ot-orange: #a34f00; --ot-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1800' height='1100'%3E%3Cpattern id='p' width='330' height='225' patternUnits='userSpaceOnUse' patternTransform='rotate(-22) skewX(16)'%3E%3Crect x='11' y='11' width='308' height='203' rx='17' fill='%23fff' fill-opacity='.24'/%3E%3C/pattern%3E%3Crect width='100%25' height='100%25' fill='url(%23p)'/%3E%3C/svg%3E");
+  --ot-orange: #a34f00;
 }
 html[data-palette="onetask"].dark {
   --bg: #0a1630; --surface: #12213e; --surface-2: rgb(148 184 232 / .13); --surface-solid: #15264a; --line: rgb(190 212 245 / .16);
@@ -21,14 +21,31 @@ html[data-palette="onetask"].dark {
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / .05), 0 14px 28px -18px rgb(0 0 0 / .8);
   --shadow-pop: inset 0 1px 0 rgb(255 255 255 / .08), 0 28px 64px -16px rgb(0 0 0 / .8);
   --chart-1: #4a9be6; --chart-2: #f08a35; --chart-grid: rgb(190 212 245 / .14);
-  --ot-orange: #ffbe82; --ot-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1800' height='1100'%3E%3Cpattern id='p' width='330' height='225' patternUnits='userSpaceOnUse' patternTransform='rotate(-22) skewX(16)'%3E%3Crect x='11' y='11' width='308' height='203' rx='17' fill='%23a9cdfa' fill-opacity='.035'/%3E%3C/pattern%3E%3Crect width='100%25' height='100%25' fill='url(%23p)'/%3E%3C/svg%3E");
+  --ot-orange: #ffbe82;
 }
 html[data-palette="onetask"] { --sys-red: #dc4c43; --sys-orange: #f08a2c; --sys-yellow: #e0a21b; --sys-green: #2a9a63; --sys-teal: #2f9fd0; --sys-blue: #1463b4; --sys-indigo: #4a5fc4; --sys-purple: #7a5ac0; --sys-pink: #c94f7f; --sys-gray: #71839c; }
 html[data-palette="onetask"].dark { --sys-blue: #2f86d3; }
 
-/* Page: sky with the sign-in page's tilted cards, very faint */
-html[data-palette="onetask"]:not(.dark) body { background: radial-gradient(70vmax 46vmax at 62% 34%, rgb(219 232 247 / .8), transparent), var(--ot-tile) center / cover, var(--bg); }
-html[data-palette="onetask"].dark body { background: var(--ot-tile) center / cover, radial-gradient(60vmax 52vmax at 80% 10%, #15376d, #0a1630 60%, #070e1f); }
+/* Page: sky, with the sign-in page's tilted cards on top of it (components/AppWall.tsx) */
+html[data-palette="onetask"]:not(.dark) body { background: var(--bg); }
+html[data-palette="onetask"].dark body { background: radial-gradient(60vmax 52vmax at 80% 10%, #15376d, #0a1630 60%, #070e1f); }
+.app-wall { --lg-blue: #1463b4; display: none; }
+html[data-palette="onetask"] .app-wall { display: block; position: fixed; animation: none; }
+html .app-wall * { animation: none; transition: none; will-change: auto; }
+html .app-wall::after { background: rgb(219 232 247 / .6); }
+html .app-wall .login-tile { padding-top: 3.2em; }
+.app-wall :is(.login-donut, .login-bars, .login-line) { opacity: .36; }
+html .app-wall .login-task em { width: 6em; height: 1.9em; }
+html .app-wall .login-task[data-state=done] i { background: #cfe5f9; border-color: #cfe5f9; }
+html .app-wall .login-cal [data-day=today] { background: #ffd9b3; }
+html.dark .app-wall::after { background: rgb(10 22 48 / .5); }
+html.dark .app-wall .login-tile { background: #1a2f58; box-shadow: -.6em 1em 1.5em -.7em rgb(0 0 0 / .5); }
+html.dark .app-wall .login-task { border-color: rgb(190 212 245 / .12); }
+html.dark .app-wall .login-task[data-state] em, html.dark .app-wall .login-cal span { background: rgb(148 184 232 / .12); }
+html.dark .app-wall .login-task[data-state] i { border-color: rgb(148 184 232 / .3); background: none; }
+html.dark .app-wall .login-cal [data-day=past] { background: rgb(108 180 245 / .2); }
+html.dark .app-wall .login-cal [data-day=today] { background: rgb(255 154 61 / .35); }
+@media print { html[data-palette="onetask"] .app-wall { display: none; } }
 
 /* Navigation, buttons and small text accents */
 html[data-palette="onetask"] .bg-sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }

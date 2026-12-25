@@ -13,6 +13,7 @@ import { ROLE_LABEL, timeAgo } from '../lib/format';
 import type { Notification } from '../lib/types';
 import { TaskForm } from './TaskForm';
 import { ThemePicker } from './ThemePicker';
+import { AppWall } from './AppWall';
 import { Confetti } from './Motion';
 import { OneInsureLogo } from './Logo';
 import { Avatar, Button, IconButton } from './ui';
@@ -85,6 +86,7 @@ export function Layout() {
 
   return (
     <div className="safe-x safe-t safe-b flex h-dvh overflow-hidden">
+      <AppWall />
       {drawer && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setDrawer(false)} aria-hidden />}
       <aside className={clsx('fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col drawer-safe border-r border-line bg-sidebar transition-transform max-lg:bg-solid lg:static lg:m-2.5 lg:mr-0 lg:w-[248px] lg:translate-x-0 lg:rounded-[22px] lg:border lg:shadow-card', drawer ? 'translate-x-0' : '-translate-x-full')} aria-label="Primary">
         <div className="flex h-16 items-center gap-2.5 px-4">
